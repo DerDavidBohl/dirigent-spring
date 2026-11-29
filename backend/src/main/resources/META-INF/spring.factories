@@ -1,1 +1,1 @@
-org.springframework.boot.env.EnvironmentPostProcessor=org.davidbohl.dirigent.config.TlsBootstrapEnvironmentPostProcessor
+org.springframework.boot.EnvironmentPostProcessor=org.davidbohl.dirigent.config.TlsBootstrapEnvironmentPostProcessor
