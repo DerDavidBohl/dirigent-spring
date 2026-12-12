@@ -231,7 +231,21 @@ docker exec -it dirigent-app java -jar /app/app.jar --spring.profiles.active=pro
   --token-expires-at 2027-01-01T00:00:00Z
 ```
 
-The name, comma-separated permissions, and expiry instant are required. Use only the permissions needed by the integration; add `system:write` only when a federation hub must acknowledge legacy-secret verification on this instance. For a Gitea webhook, use only `webhooks:trigger`. Expiry must be in the future and no more than 366 days away. The raw token is printed once to stdout. Capture it securely, do not redirect it to a persistent log or include the command in shared shell history, and store it in the hub's secret configuration. Send it as `Authorization: Bearer <token>`; never put it in a URL or commit it to a repository. The dashboard also displays the full token only once. Existing tokens without an expiry are rejected and must be replaced. Human browser sessions remain cookie-based and protected by CSRF tokens.
+The name, comma-separated permissions, and expiry instant are required. Use only the permissions needed by the integration. For a Gitea webhook, use only `webhooks:trigger`. Expiry must be in the future and no more than 366 days away. The raw token is printed once to stdout. Capture it securely, do not redirect it to a persistent log or include the command in shared shell history, and store it in the hub's secret configuration. Send it as `Authorization: Bearer <token>`; never put it in a URL or commit it to a repository. The dashboard also displays the full token only once. Existing tokens without an expiry are rejected and must be replaced. Human browser sessions remain cookie-based and protected by CSRF tokens.
+
+Machine-token permissions are selected individually:
+
+| Scope | Allows |
+|-------|--------|
+| `deployments:read` | Read deployment lists and deployment state. |
+| `deployments:write` | Start or stop one deployment, or start all deployments. |
+| `secrets:read` | Read secret metadata and status; secret values remain redacted in list responses. |
+| `secrets:write` | Create, update, and delete deployment secrets. |
+| `system:read` | Read system information and upgrade status; list token metadata and permissions without token values. |
+| `system:write` | Create and revoke machine tokens; acknowledge the legacy-secret verification reminder. |
+| `webhooks:trigger` | Submit a Gitea repository event to the webhook endpoint. |
+
+Use the narrowest set required by the integration. A machine token can create only tokens whose permissions are a subset of its own, but `system:write` can revoke any token. Grant it only to trusted integrations that need token administration or legacy-secret verification acknowledgment; it does not grant general system configuration access.
 
 Failed local-login attempts are rate limited per source peer and normalized username. When running behind a reverse proxy, restrict direct application access and configure rate limiting at that trusted proxy too; Dirigent does not trust arbitrary forwarded-IP headers.
 
@@ -291,7 +305,7 @@ deployments:
 
 - Access to the Docker socket grants broad control over the host's containers; run Dirigent only in an environment trusted with that authority.
 - Dashboard and REST API routes require a local/OIDC administrator session or an authorized scoped service token. Use HTTPS and restrict network reachability as defense in depth.
-- Federation is opt-in and uses indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `_BASE_URL`, and `_TOKEN` settings. Add one entry per remote instance; configure a stable ID, an HTTPS base URL, and a token created on that remote. The token needs `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read`; grant `system:write` only when the hub must acknowledge legacy-secret verification. That scope is accepted only for the explicitly routed acknowledgment operation. Do not grant `webhooks:trigger`. Keep tokens in a secret manager, rotate them before expiry, and use TLS certificates trusted by the hub. The hub can start/stop deployments and manage secrets on every configured remote, so compromise of the hub exposes those capabilities. Remote account, OIDC, and machine-token administration remain local to each instance.
+- Federation is opt-in and uses indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `_BASE_URL`, and `_TOKEN` settings. Add one entry per remote instance; configure a stable ID, an HTTPS base URL, and a token created on that remote. The token needs `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read`; add `system:write` only when required for verification acknowledgment or token administration. That scope can create tokens only with permissions already held, but can revoke any remote token. The hub does not proxy token-management routes. Do not grant `webhooks:trigger`. Keep tokens in a secret manager, rotate them before expiry, and use TLS certificates trusted by the hub. The hub can start/stop deployments and manage secrets on every configured remote, so compromise of the hub exposes those capabilities. Remote account, OIDC, and machine-token administration remain local to each instance.
 - Gitea webhook requests require a machine token with only the `webhooks:trigger` permission where possible. Send it in `Authorization: Bearer <token>`, use HTTPS, set an expiry, and revoke it when the integration is removed. Restrict endpoint reachability as defense in depth.
 - The Docker build excludes `backend/src/main/resources/application-local.properties` and local data. If an image was built before this exclusion, treat local credentials and encryption keys as disclosed and rotate them.
 - Keep registry and Git credentials in an environment-management system and restrict access to the Dirigent host and its configuration.
@@ -385,7 +399,7 @@ Generated certificates rotate automatically: Dirigent checks at startup and ever
 
 ### Federation
 
-Federation is configured on the hub with indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `DIRIGENT_FEDERATION_INSTANCES_<n>_BASE_URL`, and `DIRIGENT_FEDERATION_INSTANCES_<n>_TOKEN` environment variables. The base URL must use HTTPS. The token is created on the remote instance and should include only `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read`; do not grant `webhooks:trigger`.
+Federation is configured on the hub with indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `DIRIGENT_FEDERATION_INSTANCES_<n>_BASE_URL`, and `DIRIGENT_FEDERATION_INSTANCES_<n>_TOKEN` environment variables. The base URL must use HTTPS. Create the token on the remote instance with only `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read`; add `system:write` only if the hub needs to acknowledge legacy-secret verification or manage remote tokens. Existing tokens do not gain permissions automatically: issue a replacement token with `system:write` and update the hub's `_TOKEN` setting. This scope can create tokens only with permissions already held but can revoke any token. Do not grant `webhooks:trigger`.
 
 The hub exposes instance status at `GET /api/v1/federation/instances` and proxies only the existing deployment, secret, system-information, and upgrade-status workflows under `/api/v1/federation/instances/{id}/...`. Unknown resources are rejected; remote account and token administration are not federated. Remote writes are audited without request bodies or credentials. A remote authentication failure is reported as a gateway error and does not end the hub browser session.
 

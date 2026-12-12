@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.Set;
 import jakarta.servlet.http.Cookie;
 
 import org.davidbohl.dirigent.auth.dto.MachineTokenCreatedResponse;
+import org.davidbohl.dirigent.auth.dto.MachineTokenSummary;
 
 import org.davidbohl.dirigent.deployments.management.GiteaDeploymentsController;
 import org.davidbohl.dirigent.federation.FederationController;
@@ -94,6 +96,26 @@ class SecurityAuthorizationTest {
         mockMvc.perform(get("/api/v1/federation/instances")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("viewer")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void federatedAcknowledgementRequiresAdminSessionAndCsrf() throws Exception {
+        when(federationService.forward("office", org.springframework.http.HttpMethod.POST,
+                "/api/v1/system-information/upgrade-status/acknowledge-secret-verification", null, null))
+                .thenReturn(new org.davidbohl.dirigent.federation.FederationRemoteClient.RemoteResponse(200, ""));
+
+        mockMvc.perform(post("/api/v1/federation/instances/office/system-information/upgrade-status/"
+                        + "acknowledge-secret-verification")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("operator").roles("ADMIN")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/federation/instances/office/system-information/upgrade-status/"
+                        + "acknowledge-secret-verification")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("operator").roles("ADMIN"))
+                        .with(csrf()))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -198,6 +220,69 @@ class SecurityAuthorizationTest {
                         .header("Authorization", "Bearer system-write-token"))
                 .andExpect(status().isOk());
     }
+
+            @Test
+            void systemReadListsTokenMetadataWithoutValues() throws Exception {
+                when(tokenIntrospector.introspect("system-read-token")).thenReturn(principal("system:read"));
+                when(tokenIntrospector.introspect("system-write-token")).thenReturn(principal("system:write"));
+                when(tokenService.list()).thenReturn(List.of(new MachineTokenSummary(17L, "automation",
+                        Set.of("deployments:read"), "operator", Instant.parse("2026-01-01T00:00:00Z"),
+                        Instant.parse("2027-01-01T00:00:00Z"), null, null)));
+
+                mockMvc.perform(get("/api/v1/auth/tokens")
+                                .header("Authorization", "Bearer system-read-token"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$[0].name").value("automation"))
+                        .andExpect(jsonPath("$[0].permissions[0]").value("deployments:read"))
+                        .andExpect(jsonPath("$[0].token").doesNotExist());
+
+                mockMvc.perform(get("/api/v1/auth/tokens")
+                                .header("Authorization", "Bearer system-write-token"))
+                        .andExpect(status().isForbidden());
+            }
+
+            @Test
+            void systemWriteCreatesOnlyTokensWithScopesItAlreadyHolds() throws Exception {
+                when(tokenIntrospector.introspect("system-write-token")).thenReturn(principal("system:write"));
+                Instant expiresAt = Instant.now().plusSeconds(86_400);
+                when(tokenService.create(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                        .thenReturn(new MachineTokenCreatedResponse(18L, "verification", "dgt_once",
+                                Set.of("system:write"), Instant.now(), expiresAt));
+
+                mockMvc.perform(post("/api/v1/auth/tokens")
+                                .header("Authorization", "Bearer system-write-token")
+                                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"verification\",\"permissions\":[\"system:write\"],\"expiresAt\":\"" + expiresAt + "\"}"))
+                        .andExpect(status().isOk());
+
+                mockMvc.perform(post("/api/v1/auth/tokens")
+                                .header("Authorization", "Bearer system-write-token")
+                                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"escalated\",\"permissions\":[\"secrets:write\"],\"expiresAt\":\"" + expiresAt + "\"}"))
+                        .andExpect(status().isForbidden());
+
+                org.mockito.Mockito.verify(tokenService, org.mockito.Mockito.times(1))
+                        .create(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString());
+            }
+
+            @Test
+            void systemWriteCanRevokeAnyTokenButSystemReadCannot() throws Exception {
+                when(tokenIntrospector.introspect("system-write-token")).thenReturn(principal("system:write"));
+                when(tokenIntrospector.introspect("system-read-token")).thenReturn(principal("system:read"));
+
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                                "/api/v1/auth/tokens/991")
+                                .header("Authorization", "Bearer system-write-token"))
+                        .andExpect(status().isOk());
+
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                                "/api/v1/auth/tokens/992")
+                                .header("Authorization", "Bearer system-read-token"))
+                        .andExpect(status().isForbidden());
+
+                org.mockito.Mockito.verify(tokenService).revoke(991L);
+                org.mockito.Mockito.verify(tokenService, org.mockito.Mockito.never()).revoke(992L);
+            }
 
     @Test
     void allowsOidcAdministratorToCreateTokensWithAngularCookieCsrfHeader() throws Exception {

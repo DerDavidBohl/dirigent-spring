@@ -68,10 +68,36 @@ describe('Tokens', () => {
     expect(render().el.textContent).toContain('Expires at 00:00 UTC');
   });
 
-  it('offers the system write permission for legacy secret verification acknowledgment', () => {
+  it('offers system read and write permissions for token management', () => {
     const {el} = render();
     expect(el.querySelector('input[name="system:write"]')).not.toBeNull();
-    expect(el.textContent).toContain('Acknowledge legacy secret verification');
+    expect(el.querySelector('input[name="system:read"]')).not.toBeNull();
+    expect(el.textContent).toContain('Read system information and token metadata');
+    expect(el.textContent).toContain('Create/revoke tokens and acknowledge secret verification');
+  });
+
+  it('shows the exact scope beside each permission meaning when creating a token', () => {
+    const {el} = render();
+    for (const [scope, meaning] of [
+      ['deployments:read', 'Read deployments'],
+      ['deployments:write', 'Start and stop deployments'],
+      ['secrets:read', 'Read secret metadata'],
+      ['secrets:write', 'Manage secrets'],
+      ['system:read', 'Read system information and token metadata'],
+      ['system:write', 'Create/revoke tokens and acknowledge secret verification'],
+      ['webhooks:trigger', 'Trigger repository webhooks']
+    ]) {
+      const option = el.querySelector(`input[name="${scope}"]`)?.parentElement;
+      expect(option?.textContent).toContain(scope);
+      expect(option?.textContent).toContain(meaning);
+    }
+  });
+
+  it('shows a permission meaning with its scope in the token list', () => {
+    const {el} = render();
+    const permissions = el.querySelector('[data-testid=token] td:nth-child(2)');
+    expect(permissions?.textContent).toContain('Trigger repository webhooks');
+    expect(permissions?.textContent).toContain('webhooks:trigger');
   });
 
   it('states that tokens are managed only on the main instance without a remote warning', () => {

@@ -32,6 +32,8 @@ While the pre-upgrade backup exists, the selected instance dashboard shows its l
 
 A post-migration secret verification hint asks operators to verify affected services. Acknowledging the hint does not establish correctness.
 
+If the hub manages a remote instance, its existing machine token does not gain permissions during migration. To acknowledge the reminder through federation, create a replacement token on that remote with its existing required permissions plus `system:write`, update the corresponding `DIRIGENT_FEDERATION_INSTANCES_<n>_TOKEN` value on the hub, and restart or recreate the hub so it loads the new token. `system:write` also permits creating tokens whose permissions are a subset of the caller's and revoking any token on the remote, so grant it only to trusted integrations. Without that scope, the remote rejects the acknowledgment and the hub reports a gateway error.
+
 ## TLS and federation
 
 Federation requires HTTPS, conventional certificate validation, hostname and certificate checks, and pinned or CA-trusted server identity. The JDK 27 stack permits TLS 1.2/1.3 and may negotiate hybrid key exchange when both peers support it. Hybrid key exchange alone does not authenticate the server post-quantum; authentication remains conventional.

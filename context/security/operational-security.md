@@ -116,15 +116,15 @@ OIDC issuer metadata and authentication endpoints must use HTTPS. The configured
 
 **ID: SEC-008**
 
-Machine tokens are generated from cryptographically secure random data, stored only as a non-reversible verifier, granted only the permissions selected at issuance, and revocable by an administrator. Expiring tokens are rejected after expiry. The complete token is disclosed only once at creation.
+Machine tokens are generated from cryptographically secure random data, stored only as a non-reversible verifier, granted only the permissions selected at issuance, and revocable by an administrator or a caller with `system:write`. Expiring tokens are rejected after expiry. The complete token is disclosed only once at creation.
 
 **Rationale:** Leaked automation credentials must not expose human passwords or grant broader API access than the integration requires.
 
-**Constraints:** Token permissions must be enforced for every protected API operation, including the dedicated `webhooks:trigger` operation. Every token has a mandatory expiry within 366 days and is rejected after expiry or revocation. Token values and verifiers are sensitive and must not appear in logs or ordinary API responses. The time of a token's last successful authentication is recorded (at most once per minute) and exposed in token metadata; expired-token notices contain only token names and expiry. Server-side CLI issuance applies the same permission, expiry, storage, and one-time disclosure controls; its output is the only CLI disclosure of the raw token.
+**Constraints:** Token permissions must be enforced for every protected API operation, including the dedicated `webhooks:trigger` operation. `system:read` may list token metadata but never token values. `system:write` may create tokens only with permissions already held by the machine-token caller and may revoke any token; administrators may create tokens with any supported permissions. Every token has a mandatory expiry within 366 days and is rejected after expiry or revocation. Token values and verifiers are sensitive and must not appear in logs or ordinary API responses. The time of a token's last successful authentication is recorded (at most once per minute) and exposed in token metadata; expired-token notices contain only token names and expiry. Server-side CLI issuance applies the same permission, expiry, storage, and one-time disclosure controls; its output is the only CLI disclosure of the raw token.
 
 **Dependencies:** REQ-015, REQ-022, ADR-007
 
-**Verification expectation:** Tests verify high-entropy issuance, verifier-only persistence, one-time disclosure, permission checks, expiry, and revocation.
+**Verification expectation:** Tests verify high-entropy issuance, verifier-only persistence, one-time disclosure, metadata-only listing, permission checks, scope-bounded delegation, expiry, and revocation including authorization to revoke any token.
 
 ### Local login attempts are rate limited
 
@@ -194,11 +194,11 @@ The federation hub treats remote instance URLs and machine tokens as sensitive o
 
 **Rationale:** The hub holds credentials capable of reading operational metadata from multiple hosts, and unrestricted outbound URLs or token leakage could expose other services or instances.
 
-**Constraints:** Remote instances must be reachable using the hub's normal TLS trust store or the explicitly configured exact certificate pin, with hostname and certificate validity checks retained. Hybrid `X25519MLKEM768` key exchange is preferred when both TLS 1.3 peers support it; verified classical TLS 1.3 remains allowed. No failed handshake may be retried with weaker settings or without peer verification. Tokens require current deployment, secrets, and `system:read` scopes. `system:write` may be granted only when the hub must acknowledge legacy-secret verification and authorizes only the explicitly allowlisted acknowledgment operation. `updates:read` and `updates:write` are removed. Tokens remain expiring and revocable under SEC-008 and must not include `webhooks:trigger`. Federation across 3.x and 4.0 is unsupported. Remote authorization failures do not terminate the hub browser session.
+**Constraints:** Remote instances must be reachable using the hub's normal TLS trust store or the explicitly configured exact certificate pin, with hostname and certificate validity checks retained. Hybrid `X25519MLKEM768` key exchange is preferred when both TLS 1.3 peers support it; verified classical TLS 1.3 remains allowed. No failed handshake may be retried with weaker settings or without peer verification. Tokens require current deployment, secrets, and `system:read` scopes. `system:write` is also required for the explicitly allowlisted legacy-secret verification acknowledgment; because that scope grants direct token creation and revocation on the remote, grant it only when needed. Machine-token delegation remains limited to the caller's existing permissions, while revocation may target any remote token. The hub does not proxy token-management routes. `updates:read` and `updates:write` are removed. Tokens remain expiring and revocable under SEC-008 and must not include `webhooks:trigger`. Federation across 3.x and 4.0 is unsupported. Remote authorization failures do not terminate the hub browser session.
 
 **Dependencies:** ADR-009, ADR-011, REQ-015, REQ-020, SEC-008, SEC-016, SEC-017
 
-**Verification expectation:** Tests reject non-HTTPS/malformed URLs and redirects, ensure authorization headers go only to the configured origin, establish bounded actual HTTP exchanges, verify no token or secret leakage, enforce the distinct read and acknowledgment scopes, reject unallowlisted routes, and test certificate validation and hybrid/classical TLS negotiation.
+**Verification expectation:** Tests reject non-HTTPS/malformed URLs and redirects, ensure authorization headers go only to the configured origin, establish bounded actual HTTP exchanges, verify no token or secret leakage, enforce the distinct read and acknowledgment scopes, reject unallowlisted routes including remote token-management routes, and test certificate validation and hybrid/classical TLS negotiation.
 
 ### Federated secret values are transient and excluded from diagnostics
 

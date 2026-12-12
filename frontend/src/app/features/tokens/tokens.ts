@@ -11,8 +11,8 @@ const PERMISSIONS = [
   {value: 'deployments:write', label: 'Start and stop deployments'},
   {value: 'secrets:read', label: 'Read secret metadata'},
   {value: 'secrets:write', label: 'Manage secrets'},
-  {value: 'system:read', label: 'Read system information'},
-  {value: 'system:write', label: 'Acknowledge legacy secret verification'},
+  {value: 'system:read', label: 'Read system information and token metadata'},
+  {value: 'system:write', label: 'Create/revoke tokens and acknowledge secret verification'},
   {value: 'webhooks:trigger', label: 'Trigger repository webhooks'}
 ];
 
@@ -82,7 +82,7 @@ export function tokenStatus(token: MachineToken, now = Date.now()): string {
           @for (permission of permissions; track permission.value) {
             <label class="flex items-center gap-2 text-sm">
               <input type="checkbox" class="size-4 accent-brand-600" [name]="permission.value" [checked]="selected().has(permission.value)" (change)="toggle(permission.value)">
-              {{ permission.label }}
+              <span>{{ permission.label }} <code class="text-xs font-normal text-slate-500 dark:text-slate-400">({{ permission.value }})</code></span>
             </label>
           }
         </div>
@@ -117,7 +117,10 @@ export function tokenStatus(token: MachineToken, now = Date.now()): string {
               <td class="py-2 pr-4">
                 <ul class="flex flex-wrap gap-1">
                   @for (permission of token.permissions; track permission) {
-                    <li class="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">{{ permission }}</li>
+                    <li class="flex flex-wrap items-baseline gap-x-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
+                      <span>{{ permissionLabel(permission) }}</span>
+                      <code class="text-slate-500 dark:text-slate-400">{{ permission }}</code>
+                    </li>
                   }
                 </ul>
               </td>
@@ -169,6 +172,10 @@ export class Tokens {
 
   protected status(token: MachineToken): string {
     return tokenStatus(token);
+  }
+
+  protected permissionLabel(scope: string): string {
+    return PERMISSIONS.find(permission => permission.value === scope)?.label ?? scope;
   }
 
   protected toggle(permission: string): void {

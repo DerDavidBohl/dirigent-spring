@@ -1,6 +1,8 @@
 package org.davidbohl.dirigent.auth;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.davidbohl.dirigent.auth.dto.AuthOptionsResponse;
 import org.davidbohl.dirigent.auth.dto.AuthenticatedUserResponse;
@@ -9,6 +11,7 @@ import org.davidbohl.dirigent.auth.dto.MachineTokenCreatedResponse;
 import org.davidbohl.dirigent.auth.dto.MachineTokenSummary;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.access.annotation.Secured;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthentication;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -49,16 +52,20 @@ public class AuthController {
     }
 
     @GetMapping("/tokens")
-    @Secured("ROLE_ADMIN")
+    @Secured({"ROLE_ADMIN", "SCOPE_system:read"})
     public List<MachineTokenSummary> listTokens() {
         return tokenService.list();
     }
 
     @PostMapping("/tokens")
-    @Secured("ROLE_ADMIN")
+    @Secured({"ROLE_ADMIN", "SCOPE_system:write"})
     public MachineTokenCreatedResponse createToken(@RequestBody MachineTokenCreateRequest request,
                                                    Authentication authentication) {
         try {
+            if (!hasAdministratorRole(authentication) && !heldPermissions(authentication).containsAll(
+                    request == null || request.permissions() == null ? Set.of() : request.permissions())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
             return tokenService.create(request, authentication.getName());
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
@@ -66,12 +73,25 @@ public class AuthController {
     }
 
     @DeleteMapping("/tokens/{id}")
-    @Secured("ROLE_ADMIN")
+    @Secured({"ROLE_ADMIN", "SCOPE_system:write"})
     public void revokeToken(@PathVariable long id) {
         try {
             tokenService.revoke(id);
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
         }
+    }
+
+    private static boolean hasAdministratorRole(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    }
+
+    private static Set<String> heldPermissions(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(authority -> authority.startsWith("SCOPE_"))
+                .map(authority -> authority.substring("SCOPE_".length()))
+                .collect(Collectors.toUnmodifiableSet());
     }
 }

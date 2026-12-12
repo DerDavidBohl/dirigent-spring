@@ -1,5 +1,5 @@
 import {TestBed} from '@angular/core/testing';
-import {provideHttpClient} from '@angular/common/http';
+import {provideHttpClient, withXsrfConfiguration} from '@angular/common/http';
 import {HttpTestingController, provideHttpClientTesting} from '@angular/common/http/testing';
 import {DeploymentsApi} from './deployments-api';
 import {SecretsApi} from './secrets-api';
@@ -11,7 +11,10 @@ describe('API services', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({providers: [provideHttpClient(), provideHttpClientTesting()]});
+    TestBed.configureTestingModule({providers: [
+      provideHttpClient(withXsrfConfiguration({cookieName: 'XSRF-TOKEN', headerName: 'X-XSRF-TOKEN'})),
+      provideHttpClientTesting()
+    ]});
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -82,11 +85,15 @@ describe('API services', () => {
   });
 
   it('routes upgrade status calls through the selected remote instance', () => {
+    document.cookie = 'XSRF-TOKEN=csrf-token';
     TestBed.inject(FederationTarget).select('office');
     const system = TestBed.inject(SystemApi);
     system.upgradeStatus().subscribe();
     system.acknowledgeSecretVerification().subscribe();
     expect(http.expectOne('api/v1/federation/instances/office/system-information/upgrade-status').request.method).toBe('GET');
-    expect(http.expectOne('api/v1/federation/instances/office/system-information/upgrade-status/acknowledge-secret-verification').request.method).toBe('POST');
+    const acknowledge = http.expectOne('api/v1/federation/instances/office/system-information/upgrade-status/acknowledge-secret-verification');
+    expect(acknowledge.request.method).toBe('POST');
+    expect(acknowledge.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
+    document.cookie = 'XSRF-TOKEN=; Max-Age=0';
   });
 });

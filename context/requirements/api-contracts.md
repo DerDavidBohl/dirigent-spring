@@ -84,15 +84,15 @@ Dirigent supports browser authentication through either a configured OpenID Conn
 
 **ID: REQ-015**
 
-An administrator can issue, list, and revoke machine API tokens. A token is displayed only once when created, must expire within 366 days, and is granted explicitly selected supported permissions. Token listings expose metadata and permissions, including when the token was last used, but never the token value. Tokens authenticate API clients without creating browser sessions.
+An administrator can issue, list, and revoke machine API tokens. A machine token with `system:read` may list token metadata and permissions, including last-use data, but never token values. A machine token with `system:write` may create and revoke tokens. A token is displayed only once when created, must expire within 366 days, and is granted explicitly selected supported permissions. Tokens authenticate API clients without creating browser sessions.
 
 **Rationale:** Automation needs non-interactive access without sharing a human password or an administrator browser session.
 
-**Constraints:** Supported permissions include deployment lifecycle, secrets, system information read/write, and the dedicated `webhooks:trigger` permission. `system:write` is required only for endpoints explicitly protected by that scope, including acknowledging legacy-secret verification. `updates:read` and `updates:write` are not supported in 4.0. A token may have an explicit empty permission set after upgrade and must then authorize no protected operation. Every token has an expiry no more than 366 days after creation. Tokens do not authenticate interactive browser sessions. Webhook callers should not receive unrelated API permissions.
+**Constraints:** Supported permissions include deployment lifecycle, secrets, system information read/write, and the dedicated `webhooks:trigger` permission. A machine token may create only tokens whose permissions are a subset of its own; administrators may grant any supported permissions. A `system:write` token may revoke any token. `system:write` also authorizes explicitly protected system operations, including acknowledging legacy-secret verification. `updates:read` and `updates:write` are not supported in 4.0. A token may have an explicit empty permission set after upgrade and must then authorize no protected operation. Every token has an expiry no more than 366 days after creation. Tokens do not authenticate interactive browser sessions. Webhook callers should not receive unrelated API permissions.
 
 **Dependencies:** REQ-006, SEC-008, ADR-007, UX-006
 
-**Verification expectation:** Tests verify one-time token disclosure, stored-token non-disclosure, supported and removed permissions, permission enforcement including an empty permission set, bounded expiry, expiration, revocation, and last-use recording.
+**Verification expectation:** Tests verify one-time token disclosure, stored-token non-disclosure, metadata-only listing under `system:read`, creation and revocation under `system:write`, machine-token creation limited to scopes already held, administrator creation with any supported scope, supported and removed permissions, permission enforcement including an empty permission set, bounded expiry, expiration, revocation, and last-use recording.
 
 ### Server-side account provisioning command
 
