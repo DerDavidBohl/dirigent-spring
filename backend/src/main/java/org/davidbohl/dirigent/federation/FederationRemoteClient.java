@@ -27,7 +27,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class FederationRemoteClient {
 
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration COMMAND_TIMEOUT = Duration.ofMinutes(5);
     private static final Set<String> STATIC_READS = Set.of(
             "GET /api/v1/system-information", "GET /api/v1/deployments",
             "GET /api/v1/deployment-updates", "GET /api/v1/secrets");
@@ -68,7 +69,7 @@ public class FederationRemoteClient {
         }
         URI uri = endpoint(instance.getBaseUrl(), apiPath + (query == null || query.isBlank() ? "" : "?" + query));
         HttpRequest.Builder request = HttpRequest.newBuilder(uri)
-                .timeout(REQUEST_TIMEOUT)
+                .timeout(method == HttpMethod.GET ? REQUEST_TIMEOUT : COMMAND_TIMEOUT)
                 .header("Accept", "application/json")
                 .header("Authorization", bearerToken(instance));
         if (body == null) {
@@ -103,7 +104,12 @@ public class FederationRemoteClient {
                 .header("Authorization", bearerToken(instance))
                 .GET()
                 .build();
-        return httpClientFor(instance).send(request, HttpResponse.BodyHandlers.ofString());
+        try {
+            return httpClientFor(instance).send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException firstAttempt) {
+            // A cold first connection (TLS handshake) often fails transiently; retry once.
+            return httpClientFor(instance).send(request, HttpResponse.BodyHandlers.ofString());
+        }
     }
 
     private HttpClient httpClientFor(FederationProperties.RemoteInstance instance) {
@@ -127,7 +133,7 @@ public class FederationRemoteClient {
 
     static HttpClient newHttpClient(SSLContext context) {
         HttpClient.Builder builder = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(3))
+                .connectTimeout(Duration.ofSeconds(5))
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .sslParameters(httpsSslParameters());
         if (context != null) {

@@ -85,7 +85,7 @@ class FederationRemoteClientTest {
         assertEquals("HTTPS", FederationRemoteClient.httpsSslParameters().getEndpointIdentificationAlgorithm());
         HttpClient client = FederationRemoteClient.newHttpClient(null);
         assertEquals(HttpClient.Redirect.NEVER, client.followRedirects());
-        assertEquals(Duration.ofSeconds(3), client.connectTimeout().orElseThrow());
+        assertEquals(Duration.ofSeconds(5), client.connectTimeout().orElseThrow());
     }
 
     @Test
@@ -132,7 +132,7 @@ class FederationRemoteClientTest {
 
         var request = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
         verify(httpClient).send(request.capture(), any(HttpResponse.BodyHandler.class));
-        assertEquals(Duration.ofSeconds(5), request.getValue().timeout().orElseThrow());
+        assertEquals(Duration.ofMinutes(5), request.getValue().timeout().orElseThrow());
         assertEquals(URI.create("https://remote.example/api/v1/deployments/all/start?forceRecreate=false"),
                 request.getValue().uri());
         assertEquals(0, request.getValue().bodyPublisher().orElseThrow().contentLength());

@@ -88,7 +88,7 @@ README setup, configuration, security, and usage guidance must describe capabili
 
 **ID: QUA-009**
 
-Federation requests must have finite network timeouts and report each configured instance independently so a slow or failed remote does not block the local dashboard or other instances. Remote write operations and secret forwarding must be tested against the explicit federation allowlist.
+Federation requests must have finite network timeouts and report each configured instance independently so a slow or failed remote does not block the local dashboard or other instances. Status reads must tolerate a cold first connection (TLS handshake, idle remote) by retrying once before an instance is reported offline. Long-running remote commands (such as applying an image update) must be allowed to complete within a longer bounded timeout so that a successful remote operation is not reported as a failure. Remote write operations and secret forwarding must be tested against the explicit federation allowlist.
 
 **Rationale:** A central view is useful only if failures at one site do not degrade visibility into all other sites.
 
