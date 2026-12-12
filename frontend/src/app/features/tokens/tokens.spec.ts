@@ -1,6 +1,6 @@
 import {TestBed} from '@angular/core/testing';
 import {signal} from '@angular/core';
-import {Observable, of, throwError} from 'rxjs';
+import {Observable, of, Subject, throwError} from 'rxjs';
 import {CreatedMachineToken, MachineToken} from '../../core/api/models';
 import {TokensApi} from '../../core/api/tokens-api';
 import {FederationDirectory} from '../../core/federation/federation-directory';
@@ -100,17 +100,60 @@ describe('Tokens', () => {
     expect(permissions?.textContent).toContain('webhooks:trigger');
   });
 
-  it('states that tokens are managed only on the main instance without a remote warning', () => {
+  it('identifies the local instance without a remote warning', () => {
     const {el} = render();
-    expect(el.textContent).toContain('managed only on the main instance');
+    expect(el.querySelector('[data-testid=token-instance]')?.textContent).toContain('local');
     expect(el.querySelector('[data-testid=remote-notice]')).toBeNull();
   });
 
-  it('warns that a selected remote does not apply to the tokens shown', () => {
+  it('identifies the selected remote and reloads its tokens', () => {
     const {fixture, el} = render();
     TestBed.inject(FederationTarget).select('office');
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid=remote-notice]')?.textContent).toContain('Office');
+    expect(el.querySelector('[data-testid=token-instance]')?.textContent).toContain('Office');
+    expect(el.querySelector('[data-testid=remote-notice]')?.textContent).toContain('federation credential');
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('discards late token lists when switching instances', () => {
+    const pending = new Subject<MachineToken[]>();
+    const {fixture, el} = render();
+    list.mockReturnValueOnce(pending).mockReturnValueOnce(of([{...token, name: 'remote'}]));
+    TestBed.inject(FederationTarget).select('office');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid=token]')).toBeNull();
+    TestBed.inject(FederationTarget).select('local');
+    pending.next([{...token, name: 'stale'}]);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('remote');
+    expect(el.textContent).not.toContain('stale');
+  });
+
+  it('clears issued values and ignores a late creation response after switching', async () => {
+    const pending = new Subject<CreatedMachineToken>();
+    create.mockReturnValue(pending);
+    const {fixture, el} = render();
+    await fill(fixture, el);
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    TestBed.inject(FederationTarget).select('office');
+    pending.next({id: 8, name: 'ci', permissions: [], createdAt: '', expiresAt: null, token: 'late-secret'});
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.querySelector('[data-testid=issued]')).toBeNull();
+    expect((el.querySelector('[name=name]') as HTMLInputElement).value).toBe('');
+    expect(el.textContent).not.toContain('late-secret');
+  });
+
+  it('clears an issued credential on instance switch', async () => {
+    create.mockReturnValue(of({id: 8, name: 'ci', permissions: [], createdAt: '', expiresAt: null, token: 'secret-token'}));
+    const {fixture, el} = render();
+    await fill(fixture, el);
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid=issued]')).not.toBeNull();
+    TestBed.inject(FederationTarget).select('office');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid=issued]')).toBeNull();
   });
 
   it('requires name, expiry and a permission before creating', async () => {

@@ -116,11 +116,11 @@ The visual design is dense and operational and uses the logo colours: blue (`#4A
 
 **ID: UX-009**
 
-When federation is configured, operators can select the local instance or a configured remote and use supported deployment and secret workflows against that instance. The selected instance is clearly identified throughout those workflows and is reflected in the frontend URL (`instance` query parameter), so a URL can be bookmarked and restores the selection. The dashboard and Instances view show each instance's reported version; a reachable instance without version information shows `Unknown`, and an unreachable or incompatible instance shows `Unavailable`. Switching instances invalidates stale data and pending actions cannot target a different instance. The Instances view shows isolated connection errors by reason category without suppressing other results.
+When federation is configured, operators can select the local instance or a configured remote and use supported deployment, secret, and machine-token workflows against that instance. The selected instance is clearly identified throughout those workflows and is reflected in the frontend URL (`instance` query parameter), so a URL can be bookmarked and restores the selection. The dashboard and Instances view show each instance's reported version; a reachable instance without version information shows `Unknown`, and an unreachable or incompatible instance shows `Unavailable`. Switching instances invalidates stale data and pending actions cannot target a different instance. The Instances view shows isolated connection errors by reason category without suppressing other results.
 
 **Rationale:** Operators need to locate which host owns a deployment and understand whether instances are connected and running compatible releases.
 
-**Constraints:** Only 4.0 federation is supported; 3.x/4.0 mixed-version federation is incompatible. Image-update workflows are absent. Account/OIDC and machine-token administration remain local to each instance. Changing the selected instance immediately invalidates data from the previous instance.
+**Constraints:** Only 4.0 federation is supported; 3.x/4.0 mixed-version federation is incompatible. Image-update workflows are absent. Account/OIDC administration remains local to each instance. Changing the selected instance immediately invalidates data, pending forms, and displayed one-time credentials from the previous instance. Late responses must not replace the new instance's state.
 
 **Dependencies:** ADR-009, REQ-019, REQ-020, REQ-026, UX-001, UX-005
 

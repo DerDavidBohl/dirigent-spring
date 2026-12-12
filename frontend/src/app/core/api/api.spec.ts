@@ -72,16 +72,16 @@ describe('API services', () => {
     expect(http.expectOne('api/v1/federation/instances/office/system-information').request.method).toBe('GET');
   });
 
-  it('manages machine tokens', () => {
+  it('manages machine tokens on the selected instance', () => {
     TestBed.inject(FederationTarget).select('office');
     const api = TestBed.inject(TokensApi);
     api.list().subscribe();
     api.create('ci', ['webhooks:trigger'], '2030-01-01T00:00:00.000Z').subscribe();
     api.revoke(3).subscribe();
-    expect(http.expectOne(r => r.method === 'GET' && r.url === 'api/v1/auth/tokens').request.method).toBe('GET');
-    const create = http.expectOne(r => r.method === 'POST' && r.url === 'api/v1/auth/tokens');
+    expect(http.expectOne(r => r.method === 'GET' && r.url === 'api/v1/federation/instances/office/auth/tokens').request.method).toBe('GET');
+    const create = http.expectOne(r => r.method === 'POST' && r.url === 'api/v1/federation/instances/office/auth/tokens');
     expect(create.request.body).toEqual({name: 'ci', permissions: ['webhooks:trigger'], expiresAt: '2030-01-01T00:00:00.000Z'});
-    expect(http.expectOne('api/v1/auth/tokens/3').request.method).toBe('DELETE');
+    expect(http.expectOne('api/v1/federation/instances/office/auth/tokens/3').request.method).toBe('DELETE');
   });
 
   it('routes upgrade status calls through the selected remote instance', () => {

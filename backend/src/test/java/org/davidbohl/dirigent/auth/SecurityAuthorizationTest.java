@@ -119,6 +119,25 @@ class SecurityAuthorizationTest {
     }
 
     @Test
+    void federatedTokenManagementRequiresAdministratorAndCsrf() throws Exception {
+        when(federationService.forward("office", org.springframework.http.HttpMethod.GET,
+                "/api/v1/auth/tokens", null, null))
+                .thenReturn(new org.davidbohl.dirigent.federation.FederationRemoteClient.RemoteResponse(200, "[]"));
+        mockMvc.perform(get("/api/v1/federation/instances/office/auth/tokens"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/federation/instances/office/auth/tokens")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("viewer")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/federation/instances/office/auth/tokens")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("operator").roles("ADMIN")))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/federation/instances/office/auth/tokens")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("operator").roles("ADMIN"))
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void authenticatesLocalAccountsThroughSpringFormLogin() throws Exception {
         when(localAccountUserDetailsService.loadUserByUsername("operator"))
                 .thenReturn(User.withUsername("operator")

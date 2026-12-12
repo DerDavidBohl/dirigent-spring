@@ -81,4 +81,31 @@ class FederationControllerTest {
         assertEquals(200, controller.getUpgradeStatus("office").getStatusCode().value());
         assertEquals(200, controller.acknowledgeSecretVerification("office").getStatusCode().value());
     }
+
+    @Test
+    void forwardsTokenOperationsWithoutLoggingIssuedCredentials() throws Exception {
+        FederationService service = mock(FederationService.class);
+        var request = java.util.Map.of("name", "ci", "permissions", java.util.List.of("system:read"));
+        when(service.forward("office", HttpMethod.GET, "/api/v1/auth/tokens", null, null))
+                .thenReturn(new FederationRemoteClient.RemoteResponse(200, "[]"));
+        when(service.forward("office", HttpMethod.POST, "/api/v1/auth/tokens", null, request))
+                .thenReturn(new FederationRemoteClient.RemoteResponse(200, "{\"token\":\"dgt_sensitive\"}"));
+        when(service.forward("office", HttpMethod.DELETE, "/api/v1/auth/tokens/42", null, null))
+                .thenReturn(new FederationRemoteClient.RemoteResponse(200, ""));
+        Logger logger = (Logger) LoggerFactory.getLogger(FederationController.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            FederationController controller = new FederationController(service);
+            assertEquals("[]", controller.getTokens("office").getBody());
+            assertEquals("{\"token\":\"dgt_sensitive\"}", controller.createToken("office", request).getBody());
+            assertEquals(200, controller.revokeToken("office", 42).getStatusCode().value());
+            assertEquals(2, appender.list.size());
+            assertFalse(appender.list.stream().anyMatch(event -> event.getFormattedMessage().contains("dgt_sensitive")));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
 }

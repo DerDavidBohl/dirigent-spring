@@ -96,7 +96,7 @@ class FederationRemoteClientTest {
         instance.setToken("secret-token");
 
         assertThrows(IllegalArgumentException.class,
-                () -> client.forward(instance, HttpMethod.GET, "/api/v1/auth/tokens", null, null));
+                () -> client.forward(instance, HttpMethod.GET, "/api/v1/auth/me", null, null));
         assertThrows(IllegalArgumentException.class,
             () -> client.forward(instance, HttpMethod.GET, "/api/v1/deployment-updates", null, null));
     }
@@ -116,7 +116,34 @@ class FederationRemoteClientTest {
             () -> client.forward(instance, HttpMethod.POST, "/api/v1/secrets/key", null, null));
         assertThrows(IllegalArgumentException.class,
             () -> client.forward(instance, HttpMethod.PUT, "/api/v1/deployments/api/start", null, null));
+        assertThrows(IllegalArgumentException.class,
+            () -> client.forward(instance, HttpMethod.DELETE, "/api/v1/auth/tokens/not-a-number", null, null));
+        assertThrows(IllegalArgumentException.class,
+            () -> client.forward(instance, HttpMethod.POST, "/api/v1/auth/tokens/1", null, null));
         }
+
+    @Test
+    void allowsOnlyDocumentedMachineTokenOperations() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn("{}");
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+        FederationProperties.RemoteInstance instance = new FederationProperties.RemoteInstance();
+        instance.setBaseUrl("https://remote.example");
+        instance.setToken("remote-token");
+        FederationRemoteClient client = new FederationRemoteClient(httpClient, new ObjectMapper());
+
+        client.forward(instance, HttpMethod.GET, "/api/v1/auth/tokens", null, null);
+        client.forward(instance, HttpMethod.POST, "/api/v1/auth/tokens", null, java.util.Map.of("name", "ci"));
+        client.forward(instance, HttpMethod.DELETE, "/api/v1/auth/tokens/42", null, null);
+
+        var requests = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
+        verify(httpClient, org.mockito.Mockito.times(3)).send(requests.capture(), any(HttpResponse.BodyHandler.class));
+        assertEquals(java.util.List.of("GET", "POST", "DELETE"),
+                requests.getAllValues().stream().map(HttpRequest::method).toList());
+        assertEquals(URI.create("https://remote.example/api/v1/auth/tokens/42"), requests.getValue().uri());
+    }
 
     @Test
     void allowsOnlyDocumentedDeploymentWritesWithFiniteRequestTimeout() throws Exception {

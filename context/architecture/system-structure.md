@@ -74,7 +74,7 @@ Each Dirigent instance controls one Docker host. The operator supplies Docker ru
 
 **ID: ADR-009**
 
-An optional federation hub connects to operator-configured Dirigent 4.0 instances over HTTPS and presents their operational state and backend build version in one dashboard. It relays the supported deployment lifecycle and secret workflows to a selected instance and reads system information. Image-update discovery and application are removed. Each instance remains authoritative for its own state and enforces its own machine-token permissions. Local-account, OIDC, and machine-token administration remain per-instance. Instance enrollment through the UI and agent-initiated connections are not part of this decision.
+An optional federation hub connects to operator-configured Dirigent 4.0 instances over HTTPS and presents their operational state and backend build version in one dashboard. It relays the supported deployment lifecycle, secret, and machine-token workflows to a selected instance and reads system information. Image-update discovery and application are removed. Each instance remains authoritative for its own state and enforces its own machine-token permissions. Local-account and OIDC administration remain local to each instance. Instance enrollment through the UI and agent-initiated connections are not part of this decision.
 
 **Rationale:** Operators can manage deployments across independently managed Docker hosts while keeping execution and authorization at each host.
 

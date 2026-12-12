@@ -31,12 +31,13 @@ public class FederationRemoteClient {
     private static final Duration COMMAND_TIMEOUT = Duration.ofMinutes(5);
         private static final Set<String> STATIC_OPERATIONS = Set.of(
             "GET /api/v1/system-information", "GET /api/v1/deployments", "GET /api/v1/secrets",
-            "GET /api/v1/system-information/upgrade-status",
+            "GET /api/v1/system-information/upgrade-status", "GET /api/v1/auth/tokens",
+            "POST /api/v1/auth/tokens",
             "POST /api/v1/system-information/upgrade-status/acknowledge-secret-verification");
 
     private static final Pattern DYNAMIC_OPERATION = Pattern.compile(
             "(?:POST /api/v1/deployments/(?:all/start|[^/]+/(?:start|stop))"
-            + "|(?:PUT|DELETE) /api/v1/secrets/[^/]+)");
+            + "|(?:PUT|DELETE) /api/v1/secrets/[^/]+|DELETE /api/v1/auth/tokens/[0-9]+)");
 
     private final HttpClient defaultHttpClient;
     private final ConcurrentMap<String, HttpClient> pinnedHttpClients = new ConcurrentHashMap<>();

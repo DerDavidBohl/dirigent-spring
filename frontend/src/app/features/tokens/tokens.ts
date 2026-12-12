@@ -1,4 +1,5 @@
-import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {DatePipe} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {CreatedMachineToken, MachineToken} from '../../core/api/models';
@@ -38,10 +39,10 @@ export function tokenStatus(token: MachineToken, now = Date.now()): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1 class="text-2xl font-semibold">Machine tokens</h1>
-    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Machine tokens are managed only on the main instance, the one you are signed in to. They are never managed through federation.</p>
+    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300" data-testid="token-instance">Instance: {{ selectedName() }}</p>
     @if (target.selectedId() !== 'local') {
       <p role="note" class="mt-3 rounded-md bg-brand-50 px-3 py-2 text-sm text-slate-900 ring-1 ring-accent-400 dark:bg-brand-950 dark:text-slate-100" data-testid="remote-notice">
-        The selected instance “{{ selectedName() }}” does not apply here. The tokens below belong to the main instance. To manage tokens of “{{ selectedName() }}”, open its own dashboard or use the server-side CLI on that instance.
+        Remote token creation is limited to the federation credential's permissions. Revoking that credential disconnects this instance.
       </p>
     }
 
@@ -59,6 +60,10 @@ export function tokenStatus(token: MachineToken, now = Date.now()): string {
 
     @if (error()) {
       <p role="alert" class="mt-3 rounded-md bg-alert-50 px-3 py-2 text-sm text-alert-700 dark:bg-alert-900 dark:text-alert-300">{{ error() }}</p>
+    }
+
+    @if (busy()) {
+      <p role="status" class="mt-3 text-sm">Creating token. Keep this instance selected until the token appears; its value is shown only once.</p>
     }
 
     <form class="mt-6 rounded-lg bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" (ngSubmit)="create()">
@@ -98,6 +103,7 @@ export function tokenStatus(token: MachineToken, now = Date.now()): string {
       </label>
     </div>
     <div class="mt-2 overflow-x-auto">
+      @if (loading()) { <p role="status" class="py-2 text-sm">Loading tokens...</p> }
       <table class="w-full text-left text-sm">
         <caption class="sr-only">Machine tokens</caption>
         <thead>
@@ -158,6 +164,9 @@ export class Tokens {
   protected readonly issued = signal<CreatedMachineToken | null>(null);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
+  protected readonly loading = signal(true);
+  private selectionGeneration = 0;
+  private loadGeneration = 0;
 
   protected readonly name = signal('');
   protected readonly expiry = signal('');
@@ -168,6 +177,17 @@ export class Tokens {
 
   constructor() {
     this.reload();
+    this.target.selectionChanges.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe(() => {
+      this.selectionGeneration++;
+      this.tokens.set([]);
+      this.issued.set(null);
+      this.error.set('');
+      this.busy.set(false);
+      this.name.set('');
+      this.expiry.set('');
+      this.selected.set(new Set());
+      this.reload();
+    });
   }
 
   protected status(token: MachineToken): string {
@@ -192,8 +212,10 @@ export class Tokens {
     }
     this.busy.set(true);
     this.error.set('');
+    const generation = this.selectionGeneration;
     this.api.create(this.name().trim(), [...this.selected()], expiryToIso(this.expiry())).subscribe({
       next: token => {
+      if (generation !== this.selectionGeneration) return;
         this.issued.set(token);
         this.name.set('');
         this.expiry.set('');
@@ -202,17 +224,19 @@ export class Tokens {
         this.reload();
       },
       error: () => {
+        if (generation !== this.selectionGeneration) return;
         this.busy.set(false);
-        this.error.set('The token could not be created. Check its name, permissions, and expiry.');
+        this.error.set('The token could not be created. Check its name, permissions, expiry, and remote credential scopes.');
       }
     });
   }
 
   protected revoke(token: MachineToken): void {
     this.error.set('');
+    const generation = this.selectionGeneration;
     this.api.revoke(token.id).subscribe({
-      next: () => this.reload(),
-      error: () => this.error.set('The token could not be revoked.')
+      next: () => { if (generation === this.selectionGeneration) this.reload(); },
+      error: () => { if (generation === this.selectionGeneration) this.error.set('The token could not be revoked.'); }
     });
   }
 
@@ -224,9 +248,19 @@ export class Tokens {
   }
 
   private reload(): void {
+    const generation = ++this.loadGeneration;
+    this.loading.set(true);
     this.api.list().subscribe({
-      next: tokens => this.tokens.set(tokens),
-      error: () => this.error.set('Token information could not be loaded.')
+      next: tokens => {
+        if (generation !== this.loadGeneration) return;
+        this.tokens.set(tokens);
+        this.loading.set(false);
+      },
+      error: () => {
+        if (generation !== this.loadGeneration) return;
+        this.loading.set(false);
+        this.error.set('Token information could not be loaded. Check the selected instance and its federation permissions.');
+      }
     });
   }
 }

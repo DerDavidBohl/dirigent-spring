@@ -126,11 +126,11 @@ An operator with server access can reset a local administrator password through 
 
 **ID: REQ-019**
 
-When federation is configured, the dashboard presents the local instance and each configured remote instance with its instance name, connection status, reported backend version, and operational resources supported by the dashboard. Federation configuration is supplied at runtime and is not managed through the public API. Remote accounts, OIDC configuration, and machine-token administration remain local to each instance. An unreachable or incompatible instance has `Unavailable` version status, not a guessed or stale version.
+When federation is configured, the dashboard presents the local instance and each configured remote instance with its instance name, connection status, reported backend version, and operational resources supported by the dashboard. Federation configuration is supplied at runtime and is not managed through the public API. Operators can manage machine tokens on the selected instance; accounts and OIDC configuration remain local to each instance. An unreachable or incompatible instance has `Unavailable` version status, not a guessed or stale version.
 
 **Rationale:** Operators need a consolidated view of deployment health and version across independently hosted Dirigent instances while each instance retains control of its own host.
 
-**Constraints:** Federation is optional and only 4.0-to-4.0 is supported. Remote operations are limited to deployment lifecycle, secret, and system-information APIs; image-update routes are absent. A failure for one remote is visible for that remote and does not hide local data or successful remote results. When a remote is unreachable, diagnostics use a fixed reason category and do not expose URLs, tokens, or raw exception text.
+**Constraints:** Federation is optional and only 4.0-to-4.0 is supported. Remote operations are limited to deployment lifecycle, secret, system-information, and machine-token APIs; image-update routes are absent. A failure for one remote is visible for that remote and does not hide local data or successful remote results. When a remote is unreachable, diagnostics use a fixed reason category and do not expose URLs, tokens, or raw exception text.
 
 **Dependencies:** ADR-009, REQ-008, REQ-012, REQ-026, SEC-014, UX-009
 
@@ -140,12 +140,12 @@ When federation is configured, the dashboard presents the local instance and eac
 
 **ID: REQ-020**
 
-The federation API exposes explicitly routed, instance-scoped operations corresponding to the 4.0 workflows: read deployments, start/stop one deployment or start all; read and modify secrets; read system information and upgrade status; and acknowledge legacy-secret verification. Image-update operations are not in the allowlist. Operations are routed only to the configured instance ID and corresponding fixed remote API path and method. Unknown instances, paths, and operations are rejected. Remote command responses preserve the remote API's acknowledgment semantics.
+The federation API exposes explicitly routed, instance-scoped operations corresponding to the 4.0 workflows: read deployments, start/stop one deployment or start all; read and modify secrets; read system information and upgrade status; acknowledge legacy-secret verification; and list, create, and revoke machine tokens. Image-update operations are not in the allowlist. Operations are routed only to the configured instance ID and corresponding fixed remote API path and method. Unknown instances, paths, and operations are rejected. Remote command responses preserve the remote API's acknowledgment semantics.
 
-**Rationale:** A closed route set supports the operational dashboard without creating an arbitrary HTTP proxy or granting access to remote identity administration.
+**Rationale:** A closed route set supports the operational dashboard without creating an arbitrary HTTP proxy or granting access to remote human identity administration.
 
-**Constraints:** Human callers must be authenticated as hub administrators. Remote credentials are selected per instance and the remote Dirigent independently enforces the permission required for each operation. `system:read` permits upgrade-status reads; `system:write` permits only the explicitly routed legacy-secret verification acknowledgment. Secret request bodies are forwarded only to the selected HTTPS remote and must not be logged or stored by the hub. New remote API operations require an explicit contract and security review before being added.
+**Constraints:** Human callers must be authenticated as hub administrators. Remote credentials are selected per instance and the remote Dirigent independently enforces the permission required for each operation. `system:read` permits upgrade-status and token-metadata reads; `system:write` permits the explicitly routed legacy-secret verification acknowledgment and token creation and revocation under SEC-008. Secret request bodies and newly issued tokens are forwarded only to the selected HTTPS remote or requesting operator as appropriate and must not be logged or stored by the hub. New remote API operations require an explicit contract and security review before being added.
 
 **Dependencies:** ADR-009, REQ-008, REQ-010, REQ-012, SEC-005, SEC-014, SEC-015
 
-**Verification expectation:** Controller/client tests verify allowed methods and paths, rejection of unknown instance/resource/operation, correct per-instance token use, preserved response status/body where applicable, and absence of remote auth/token-management routes. Authorization tests verify upgrade-status reads require `system:read` and the acknowledgment requires `system:write`.
+**Verification expectation:** Controller/client tests verify allowed methods and paths, rejection of unknown instance/resource/operation, correct per-instance token use, preserved response status/body where applicable, and absence of remote account administration routes. Authorization tests verify token and upgrade-status reads require `system:read`, writes require `system:write`, and token creation cannot exceed the remote credential's permissions.

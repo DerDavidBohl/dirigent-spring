@@ -89,6 +89,21 @@ public class FederationController {
         return forward(id, HttpMethod.GET, "/api/v1/secrets", null, null);
     }
 
+    @GetMapping("/instances/{id}/auth/tokens")
+    public ResponseEntity<String> getTokens(@PathVariable String id) {
+        return forward(id, HttpMethod.GET, "/api/v1/auth/tokens", null, null);
+    }
+
+    @PostMapping("/instances/{id}/auth/tokens")
+    public ResponseEntity<String> createToken(@PathVariable String id, @RequestBody Object request) {
+        return forward(id, HttpMethod.POST, "/api/v1/auth/tokens", null, request, "create-token");
+    }
+
+    @DeleteMapping("/instances/{id}/auth/tokens/{tokenId}")
+    public ResponseEntity<String> revokeToken(@PathVariable String id, @PathVariable long tokenId) {
+        return forward(id, HttpMethod.DELETE, "/api/v1/auth/tokens/" + tokenId, null, null, "revoke-token");
+    }
+
     @PutMapping("/instances/{id}/secrets/{key}")
     public ResponseEntity<String> saveSecret(@PathVariable String id, @PathVariable String key,
             @RequestParam(required = false, defaultValue = "false") boolean restartDeployments,
