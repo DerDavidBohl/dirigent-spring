@@ -84,7 +84,7 @@ jobs:
 
       - name: Update package.json version
         working-directory: ./frontend
-        run: npm version "$VERSION" --no-git-tag-version
+        run: npm version "$VERSION" --no-git-tag-version --force
 
       - name: Import GPG key
         run: |
