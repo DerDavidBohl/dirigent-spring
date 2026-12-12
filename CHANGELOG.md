@@ -2,6 +2,12 @@
 
 Notable changes to Dirigent are recorded here. See the [2.x to 3.0 upgrade guide](docs/upgrading-to-3.0.md) when upgrading from 2.x, or the [1.x to 2.0 upgrade guide](docs/upgrading-to-2.0.md) first when upgrading from 1.x.
 
+## [3.1.2]
+
+### Fixed
+
+- Federation status reads retry once after transient connection failures, while remote commands have a longer bounded timeout for long-running operations.
+
 ## [3.1.0]
 
 ### Added
