@@ -60,7 +60,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: '27'
           cache: maven
 
       - name: Set up Node.js
