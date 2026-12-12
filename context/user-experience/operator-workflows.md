@@ -132,6 +132,8 @@ When federation is configured, operators can select the local instance or a conf
 
 Operators receive a clear startup error when backup creation, secret migration, or automatic restoration fails. A retained migration backup produces a warning in logs and persistent guidance on the selected instance dashboard. If legacy values were discarded, the UI identifies missing values and the deployments they block, and explains how to re-enter them. After migration, a one-time dashboard hint asks operators to verify affected services and replace incorrect secrets without showing any secret value. Removing the automatic backup clears its dashboard hint.
 
+The dashboard may show a warning that `DIRIGENT_SECRETS_ENCRYPTION_KEY` is being used only for v3 migration compatibility. The warning does not display the key and clears once migration recovery is complete and the legacy setting is no longer needed.
+
 **Rationale:** A security-sensitive upgrade must make failure, recovery, missing configuration, and verification actionable without disclosing secrets.
 
 **Constraints:** The UI never exposes backup contents, old or new keys, plaintext secret values, or raw cryptographic errors. Acknowledging a verification hint does not certify legacy ciphertext integrity. Per-instance state must not leak between federated instances.

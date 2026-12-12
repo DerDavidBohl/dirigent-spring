@@ -8,13 +8,18 @@ import {Dashboard} from './dashboard';
 
 describe('Dashboard', () => {
   const list = vi.fn<() => Observable<DeploymentState[]>>();
-  function render(deployments: DeploymentState[]) {
+  function render(deployments: DeploymentState[], legacyEncryptionKeyConfigured = false) {
     list.mockReturnValue(of(deployments));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         {provide: DeploymentsApi, useValue: {list, start: vi.fn(), stop: vi.fn()}},
-        {provide: SystemApi, useValue: {info: () => of({instanceName: 'home-lab', gitUrl: 'https://git.example/repo.git', version: '4.0.0-SNAPSHOT'})}}
+        {provide: SystemApi, useValue: {
+          info: () => of({instanceName: 'home-lab', gitUrl: 'https://git.example/repo.git', version: '4.0.0-SNAPSHOT'}),
+          upgradeStatus: () => of({backupPresent: false, backupPath: '', secretVerificationRequired: false,
+            secretVerificationAcknowledged: false, legacyEncryptionKeyConfigured}),
+          acknowledgeSecretVerification: () => of(undefined)
+        }}
       ]
     });
     const fixture = TestBed.createComponent(Dashboard);
@@ -98,5 +103,18 @@ describe('Dashboard', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-testid=instance-version]')?.textContent?.trim())
       .toBe('Unavailable');
+  });
+
+  it('shows a legacy secret-key compatibility warning without displaying the key', () => {
+    const {el} = render([dep('a', 'RUNNING')], true);
+    const warning = el.querySelector('[data-testid=legacy-key-warning]');
+    expect(warning).not.toBeNull();
+    expect(warning?.textContent).toContain('Legacy secret-key compatibility is active');
+    expect(warning?.textContent).not.toContain('0123456789abcdef');
+  });
+
+  it('does not show the legacy warning after old-key compatibility is absent', () => {
+    const {el} = render([dep('a', 'RUNNING')], false);
+    expect(el.querySelector('[data-testid=legacy-key-warning]')).toBeNull();
   });
 });

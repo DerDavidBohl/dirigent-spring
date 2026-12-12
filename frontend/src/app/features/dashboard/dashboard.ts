@@ -64,6 +64,12 @@ import {FederationTarget} from '../../core/federation/federation-target';
         }
       </dl>
       @if (upgradeStatus.data(); as upgrade) {
+        @if (upgrade.legacyEncryptionKeyConfigured) {
+          <div class="mt-3 rounded-md border border-amber-300 p-3 text-sm text-amber-900 dark:border-amber-700 dark:text-amber-200" data-testid="legacy-key-warning">
+            <p class="font-medium">Legacy secret-key compatibility is active</p>
+            <p class="mt-1"><code>DIRIGENT_SECRETS_ENCRYPTION_KEY</code> is accepted only for 3.x-to-4.0 migration compatibility. Normal 4.0 secret storage uses the separate storage key. Retain or remove the legacy setting only after migration and rollback needs are resolved.</p>
+          </div>
+        }
         @if (upgrade.backupPresent) {
           <div class="mt-3 rounded-md border border-amber-300 p-3 text-sm text-amber-900 dark:border-amber-700 dark:text-amber-200" data-testid="upgrade-backup-hint">
             <p class="font-medium">Pre-upgrade database backup retained</p>

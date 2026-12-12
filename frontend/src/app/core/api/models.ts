@@ -24,6 +24,7 @@ export interface UpgradeStatus {
   backupPath: string;
   secretVerificationRequired: boolean;
   secretVerificationAcknowledged: boolean;
+  legacyEncryptionKeyConfigured: boolean;
 }
 
 export interface FederatedDeployment {

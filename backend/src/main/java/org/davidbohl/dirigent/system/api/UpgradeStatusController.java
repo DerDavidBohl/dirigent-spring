@@ -18,8 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UpgradeStatusController {
 
     private final Path database;
+    private final boolean legacyEncryptionKeyConfigured;
 
-    public UpgradeStatusController(@Value("${spring.datasource.url:}") String dataSourceUrl) {
+    public UpgradeStatusController(@Value("${spring.datasource.url:}") String dataSourceUrl,
+            @Value("${dirigent.secrets.encryption.key:}") String legacyEncryptionKey) {
+        this.legacyEncryptionKeyConfigured = legacyEncryptionKey != null && !legacyEncryptionKey.isBlank();
         if (dataSourceUrl.startsWith("jdbc:sqlite:")) {
             this.database = Path.of(dataSourceUrl.substring("jdbc:sqlite:".length())).toAbsolutePath().normalize();
         } else {
@@ -31,7 +34,7 @@ public class UpgradeStatusController {
     @Secured({"ROLE_ADMIN", "SCOPE_system:read"})
     public UpgradeStatus get() {
         if (database == null) {
-            return new UpgradeStatus(false, "", false, false);
+            return new UpgradeStatus(false, "", false, false, legacyEncryptionKeyConfigured);
         }
         Path backup = DatabaseUpgradeMigration.backupPath(database);
         boolean backupPresent = Files.isRegularFile(backup);
@@ -40,7 +43,8 @@ public class UpgradeStatusController {
         return new UpgradeStatus(backupPresent,
                 backupPresent ? backup.toString() : "",
                 backupPresent && !acknowledgedStatus,
-                acknowledgedStatus);
+                acknowledgedStatus,
+                legacyEncryptionKeyConfigured);
     }
 
     @PostMapping("/upgrade-status/acknowledge-secret-verification")

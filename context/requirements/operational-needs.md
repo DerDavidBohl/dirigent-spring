@@ -181,3 +181,15 @@ The one-time migration-without-values option may discard legacy values only when
 **Rationale:** Operators must not unknowingly start services with required credentials discarded during migration, while unaffected deployments remain operational.
 
 **Constraints:** The migration-without-values option applies only to the one-time 3.x migration, never to later 4.0 secrets even if it remains configured, and cannot bypass unrelated database or migration errors. Empty strings are stored values, not missing values. The option warns that old values will be unavailable in 4.0. A migrated stored-status value is not proof of legacy integrity because v3 ciphertext was unauthenticated. When a start is blocked, the outcome identifies the missing secret; already-running containers are not stopped.
+
+### Legacy secret-key configuration remains migration-compatible
+
+**ID: REQ-027**
+
+The legacy `DIRIGENT_SECRETS_ENCRYPTION_KEY` setting remains accepted for 3.x-to-4.0 secret migration when `DIRIGENT_SECRETS_MIGRATION_LEGACY_KEY` is not set. It is not used for normal 4.0 secret encryption and does not establish a second active storage key. When the legacy setting is present, startup logs a warning that migration compatibility is active and instructs the operator to retain or remove it only after migration and rollback needs are resolved. The selected-instance dashboard shows a non-secret warning while the legacy setting is detected and migration is still relevant.
+
+**Rationale:** Existing deployments commonly configure the v3 key name, while 4.0 needs generated or operator-managed authenticated-encryption key storage.
+
+**Constraints:** The compatibility value must contain exactly 16 characters and must be used only to decrypt v3 ciphertext during migration or recovery. It must never be written into the new key file, API responses, UI details, migration logs, or plaintext diagnostics. A 4.0 value remains encrypted only under the v4 storage key. Missing or invalid legacy configuration follows the existing fail-closed or explicit migration-without-values behavior.
+
+**Verification expectation:** Tests cover old-name compatibility, explicit new-name precedence, warning emission, UI warning metadata, missing-key handling, and no plaintext/key disclosure.

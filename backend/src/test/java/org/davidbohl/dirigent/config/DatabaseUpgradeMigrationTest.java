@@ -88,6 +88,29 @@ class DatabaseUpgradeMigrationTest {
         assertEquals(1, countRows(database, "secret_deployments"));
     }
 
+    @Test
+    void migratesSecretTableWhenMachineTokenTableIsAbsentAndRepairsCompletedMarker() throws Exception {
+        Path database = directory.resolve("secret-only.db");
+        try (Connection connection = open(database); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE secret (key TEXT PRIMARY KEY, encrypted_value TEXT, environment_variable TEXT)");
+            statement.execute("INSERT INTO secret VALUES ('database-password', '" + secretCiphertext() + "', 'DB_PASSWORD')");
+            statement.execute("CREATE TABLE secret_deployments (secret_key TEXT NOT NULL, deployments TEXT)");
+            statement.execute("INSERT INTO secret_deployments VALUES ('database-password', 'api')");
+        }
+        Files.writeString(DatabaseUpgradeMigration.completedMarkerPath(database), "completed");
+        Path keyFile = directory.resolve("secret-only.key");
+
+        DatabaseUpgradeRecovery.recover(database, keyFile, OLD_KEY, false);
+
+        try (Connection connection = open(database); Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery("SELECT encrypted_value, value_status FROM secret WHERE key='database-password'")) {
+            assertTrue(rows.next());
+            assertTrue(rows.getString(1).startsWith("v1:"));
+            assertEquals("STORED", rows.getString(2));
+        }
+        assertTrue(Files.isRegularFile(DatabaseUpgradeMigration.backupPath(database)));
+    }
+
     private Path createLegacyDatabase() throws Exception {
         Path database = directory.resolve("dirigent.db");
         try (Connection connection = open(database); Statement statement = connection.createStatement()) {
