@@ -91,6 +91,17 @@ class MachineTokenServiceTest {
         assertEquals(Set.of("webhooks:trigger"), created.permissions());
     }
 
+        @Test
+        void allowsSystemWritePermissionForExplicitlyProtectedOperations() {
+                when(repository.save(any(MachineTokenEntity.class)))
+                                .thenAnswer(invocation -> invocation.getArgument(0));
+
+                var created = service.create(new MachineTokenCreateRequest(
+                                "Upgrade verification", Set.of("system:write"), futureExpiry()), "operator");
+
+                assertEquals(Set.of("system:write"), created.permissions());
+        }
+
     @Test
     void rejectsExpiredTokensAndExpiryBeyondOneYear() throws Exception {
         String expiredToken = "dgt_expired-test-token";

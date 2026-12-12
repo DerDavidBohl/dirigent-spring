@@ -64,4 +64,21 @@ class FederationControllerTest {
             appender.stop();
         }
     }
+
+    @Test
+    void forwardsUpgradeStatusAndSecretAcknowledgementToSelectedRemote() throws Exception {
+        FederationService service = mock(FederationService.class);
+        when(service.forward("office", HttpMethod.GET,
+                "/api/v1/system-information/upgrade-status", null, null))
+                .thenReturn(new FederationRemoteClient.RemoteResponse(200,
+                        "{\"backupPresent\":true,\"legacyEncryptionKeyConfigured\":true}"));
+        when(service.forward("office", HttpMethod.POST,
+            "/api/v1/system-information/upgrade-status/acknowledge-secret-verification", null, null))
+                .thenReturn(new FederationRemoteClient.RemoteResponse(200, ""));
+
+        FederationController controller = new FederationController(service);
+
+        assertEquals(200, controller.getUpgradeStatus("office").getStatusCode().value());
+        assertEquals(200, controller.acknowledgeSecretVerification("office").getStatusCode().value());
+    }
 }

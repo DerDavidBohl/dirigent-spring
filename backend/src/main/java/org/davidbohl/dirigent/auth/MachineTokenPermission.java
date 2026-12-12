@@ -10,6 +10,7 @@ public enum MachineTokenPermission {
     SECRETS_READ("secrets:read"),
     SECRETS_WRITE("secrets:write"),
     SYSTEM_READ("system:read"),
+    SYSTEM_WRITE("system:write"),
     WEBHOOKS_TRIGGER("webhooks:trigger");
 
     private final String value;

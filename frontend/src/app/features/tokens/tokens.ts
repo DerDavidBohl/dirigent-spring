@@ -12,6 +12,7 @@ const PERMISSIONS = [
   {value: 'secrets:read', label: 'Read secret metadata'},
   {value: 'secrets:write', label: 'Manage secrets'},
   {value: 'system:read', label: 'Read system information'},
+  {value: 'system:write', label: 'Acknowledge legacy secret verification'},
   {value: 'webhooks:trigger', label: 'Trigger repository webhooks'}
 ];
 

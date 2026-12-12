@@ -194,11 +194,11 @@ The federation hub treats remote instance URLs and machine tokens as sensitive o
 
 **Rationale:** The hub holds credentials capable of reading operational metadata from multiple hosts, and unrestricted outbound URLs or token leakage could expose other services or instances.
 
-**Constraints:** Remote instances must be reachable using the hub's normal TLS trust store or the explicitly configured exact certificate pin, with hostname and certificate validity checks retained. Hybrid `X25519MLKEM768` key exchange is preferred when both TLS 1.3 peers support it; verified classical TLS 1.3 remains allowed. No failed handshake may be retried with weaker settings or without peer verification. Tokens require only current deployment, secrets, and `system:read` scopes; `updates:read` and `updates:write` are removed. Tokens remain expiring and revocable under SEC-008 and must not include `webhooks:trigger`. Federation across 3.x and 4.0 is unsupported. Remote authorization failures do not terminate the hub browser session.
+**Constraints:** Remote instances must be reachable using the hub's normal TLS trust store or the explicitly configured exact certificate pin, with hostname and certificate validity checks retained. Hybrid `X25519MLKEM768` key exchange is preferred when both TLS 1.3 peers support it; verified classical TLS 1.3 remains allowed. No failed handshake may be retried with weaker settings or without peer verification. Tokens require current deployment, secrets, and `system:read` scopes. `system:write` may be granted only when the hub must acknowledge legacy-secret verification and authorizes only the explicitly allowlisted acknowledgment operation. `updates:read` and `updates:write` are removed. Tokens remain expiring and revocable under SEC-008 and must not include `webhooks:trigger`. Federation across 3.x and 4.0 is unsupported. Remote authorization failures do not terminate the hub browser session.
 
 **Dependencies:** ADR-009, ADR-011, REQ-015, REQ-020, SEC-008, SEC-016, SEC-017
 
-**Verification expectation:** Tests reject non-HTTPS/malformed URLs and redirects, ensure authorization headers go only to the configured origin, establish bounded actual HTTP exchanges, verify no token or secret leakage, and test certificate validation and hybrid/classical TLS negotiation.
+**Verification expectation:** Tests reject non-HTTPS/malformed URLs and redirects, ensure authorization headers go only to the configured origin, establish bounded actual HTTP exchanges, verify no token or secret leakage, enforce the distinct read and acknowledgment scopes, reject unallowlisted routes, and test certificate validation and hybrid/classical TLS negotiation.
 
 ### Federated secret values are transient and excluded from diagnostics
 

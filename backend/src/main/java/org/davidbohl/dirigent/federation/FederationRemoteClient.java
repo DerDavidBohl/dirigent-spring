@@ -29,11 +29,14 @@ public class FederationRemoteClient {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration COMMAND_TIMEOUT = Duration.ofMinutes(5);
-    private static final Set<String> STATIC_READS = Set.of(
-            "GET /api/v1/system-information", "GET /api/v1/deployments", "GET /api/v1/secrets");
+        private static final Set<String> STATIC_OPERATIONS = Set.of(
+            "GET /api/v1/system-information", "GET /api/v1/deployments", "GET /api/v1/secrets",
+            "GET /api/v1/system-information/upgrade-status",
+            "POST /api/v1/system-information/upgrade-status/acknowledge-secret-verification");
+
     private static final Pattern DYNAMIC_OPERATION = Pattern.compile(
             "(?:POST /api/v1/deployments/(?:all/start|[^/]+/(?:start|stop))"
-                + "|(?:PUT|DELETE) /api/v1/secrets/[^/]+)");
+            + "|(?:PUT|DELETE) /api/v1/secrets/[^/]+)");
 
     private final HttpClient defaultHttpClient;
     private final ConcurrentMap<String, HttpClient> pinnedHttpClients = new ConcurrentHashMap<>();
@@ -62,7 +65,7 @@ public class FederationRemoteClient {
                                   String apiPath, String query, Object body)
             throws IOException, InterruptedException {
         String operation = method.name() + " " + apiPath;
-        if (!STATIC_READS.contains(operation) && !DYNAMIC_OPERATION.matcher(operation).matches()) {
+        if (!STATIC_OPERATIONS.contains(operation) && !DYNAMIC_OPERATION.matcher(operation).matches()) {
             throw new IllegalArgumentException("Federation operation is not allowed");
         }
         URI uri = endpoint(instance.getBaseUrl(), apiPath + (query == null || query.isBlank() ? "" : "?" + query));

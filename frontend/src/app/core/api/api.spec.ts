@@ -80,4 +80,13 @@ describe('API services', () => {
     expect(create.request.body).toEqual({name: 'ci', permissions: ['webhooks:trigger'], expiresAt: '2030-01-01T00:00:00.000Z'});
     expect(http.expectOne('api/v1/auth/tokens/3').request.method).toBe('DELETE');
   });
+
+  it('routes upgrade status calls through the selected remote instance', () => {
+    TestBed.inject(FederationTarget).select('office');
+    const system = TestBed.inject(SystemApi);
+    system.upgradeStatus().subscribe();
+    system.acknowledgeSecretVerification().subscribe();
+    expect(http.expectOne('api/v1/federation/instances/office/system-information/upgrade-status').request.method).toBe('GET');
+    expect(http.expectOne('api/v1/federation/instances/office/system-information/upgrade-status/acknowledge-secret-verification').request.method).toBe('POST');
+  });
 });

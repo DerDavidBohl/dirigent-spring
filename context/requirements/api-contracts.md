@@ -88,7 +88,7 @@ An administrator can issue, list, and revoke machine API tokens. A token is disp
 
 **Rationale:** Automation needs non-interactive access without sharing a human password or an administrator browser session.
 
-**Constraints:** Supported permissions include deployment lifecycle, secrets, system information, and the dedicated `webhooks:trigger` permission. `updates:read` and `updates:write` are not supported in 4.0. A token may have an explicit empty permission set after upgrade and must then authorize no protected operation. Every token has an expiry no more than 366 days after creation. Tokens do not authenticate interactive browser sessions. Webhook callers should not receive unrelated API permissions.
+**Constraints:** Supported permissions include deployment lifecycle, secrets, system information read/write, and the dedicated `webhooks:trigger` permission. `system:write` is required only for endpoints explicitly protected by that scope, including acknowledging legacy-secret verification. `updates:read` and `updates:write` are not supported in 4.0. A token may have an explicit empty permission set after upgrade and must then authorize no protected operation. Every token has an expiry no more than 366 days after creation. Tokens do not authenticate interactive browser sessions. Webhook callers should not receive unrelated API permissions.
 
 **Dependencies:** REQ-006, SEC-008, ADR-007, UX-006
 
@@ -140,12 +140,12 @@ When federation is configured, the dashboard presents the local instance and eac
 
 **ID: REQ-020**
 
-The federation API exposes explicitly routed, instance-scoped operations corresponding to the 4.0 workflows: read deployments, start/stop one deployment or start all; read and modify secrets; and read system information. Image-update operations are not in the allowlist. Operations are routed only to the configured instance ID and corresponding fixed remote API path and method. Unknown instances, paths, and operations are rejected. Remote command responses preserve the remote API's acknowledgment semantics.
+The federation API exposes explicitly routed, instance-scoped operations corresponding to the 4.0 workflows: read deployments, start/stop one deployment or start all; read and modify secrets; read system information and upgrade status; and acknowledge legacy-secret verification. Image-update operations are not in the allowlist. Operations are routed only to the configured instance ID and corresponding fixed remote API path and method. Unknown instances, paths, and operations are rejected. Remote command responses preserve the remote API's acknowledgment semantics.
 
 **Rationale:** A closed route set supports the operational dashboard without creating an arbitrary HTTP proxy or granting access to remote identity administration.
 
-**Constraints:** Human callers must be authenticated as hub administrators. Remote credentials are selected per instance and the remote Dirigent independently enforces the permission required for each operation. Secret request bodies are forwarded only to the selected HTTPS remote and must not be logged or stored by the hub. New remote API operations require an explicit contract and security review before being added.
+**Constraints:** Human callers must be authenticated as hub administrators. Remote credentials are selected per instance and the remote Dirigent independently enforces the permission required for each operation. `system:read` permits upgrade-status reads; `system:write` permits only the explicitly routed legacy-secret verification acknowledgment. Secret request bodies are forwarded only to the selected HTTPS remote and must not be logged or stored by the hub. New remote API operations require an explicit contract and security review before being added.
 
 **Dependencies:** ADR-009, REQ-008, REQ-010, REQ-012, SEC-005, SEC-014, SEC-015
 
-**Verification expectation:** Controller/client tests verify allowed methods and paths, rejection of unknown instance/resource/operation, correct per-instance token use, preserved response status/body where applicable, and absence of remote auth/token-management routes.
+**Verification expectation:** Controller/client tests verify allowed methods and paths, rejection of unknown instance/resource/operation, correct per-instance token use, preserved response status/body where applicable, and absence of remote auth/token-management routes. Authorization tests verify upgrade-status reads require `system:read` and the acknowledgment requires `system:write`.

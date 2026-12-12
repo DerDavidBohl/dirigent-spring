@@ -68,6 +68,12 @@ describe('Tokens', () => {
     expect(render().el.textContent).toContain('Expires at 00:00 UTC');
   });
 
+  it('offers the system write permission for legacy secret verification acknowledgment', () => {
+    const {el} = render();
+    expect(el.querySelector('input[name="system:write"]')).not.toBeNull();
+    expect(el.textContent).toContain('Acknowledge legacy secret verification');
+  });
+
   it('states that tokens are managed only on the main instance without a remote warning', () => {
     const {el} = render();
     expect(el.textContent).toContain('managed only on the main instance');

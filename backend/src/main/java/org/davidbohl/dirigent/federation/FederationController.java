@@ -47,6 +47,18 @@ public class FederationController {
         return forward(id, HttpMethod.GET, "/api/v1/system-information", null, null);
     }
 
+    @GetMapping("/instances/{id}/system-information/upgrade-status")
+    public ResponseEntity<String> getUpgradeStatus(@PathVariable String id) {
+        return forward(id, HttpMethod.GET, "/api/v1/system-information/upgrade-status", null, null);
+    }
+
+    @PostMapping("/instances/{id}/system-information/upgrade-status/acknowledge-secret-verification")
+    public ResponseEntity<String> acknowledgeSecretVerification(@PathVariable String id) {
+        return forward(id, HttpMethod.POST,
+                "/api/v1/system-information/upgrade-status/acknowledge-secret-verification",
+                null, null, "acknowledge-secret-verification");
+    }
+
     @GetMapping("/instances/{id}/deployments")
     public ResponseEntity<String> getDeployments(@PathVariable String id) {
         return forward(id, HttpMethod.GET, "/api/v1/deployments", null, null);

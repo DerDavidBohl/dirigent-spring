@@ -22,6 +22,7 @@ import org.davidbohl.dirigent.deployments.management.GiteaDeploymentsController;
 import org.davidbohl.dirigent.federation.FederationController;
 import org.davidbohl.dirigent.federation.FederationService;
 import org.davidbohl.dirigent.federation.FederatedInstance;
+import org.davidbohl.dirigent.system.api.UpgradeStatusController;
 import org.springframework.context.ApplicationEventPublisher;
 import org.davidbohl.dirigent.sercrets.SecretController;
 import org.davidbohl.dirigent.sercrets.SecretService;
@@ -38,7 +39,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = {AuthController.class, SecretController.class, GiteaDeploymentsController.class,
-        FederationController.class})
+        FederationController.class, UpgradeStatusController.class}, properties = "spring.datasource.url=")
 @Import(SecurityConfiguration.class)
 class SecurityAuthorizationTest {
 
@@ -171,6 +172,30 @@ class SecurityAuthorizationTest {
                         .header("Authorization", "Bearer webhooks-token")
                         .contentType("application/json")
                         .content(payload))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void requiresSeparateSystemReadAndWriteScopesForUpgradeStatus() throws Exception {
+        when(tokenIntrospector.introspect("system-read-token")).thenReturn(principal("system:read"));
+        when(tokenIntrospector.introspect("system-write-token")).thenReturn(principal("system:write"));
+
+        mockMvc.perform(get("/api/v1/system-information/upgrade-status")
+                        .header("Authorization", "Bearer system-read-token"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/system-information/upgrade-status")
+                        .header("Authorization", "Bearer system-write-token"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/system-information/upgrade-status/acknowledge-secret-verification")
+                        .with(csrf())
+                        .header("Authorization", "Bearer system-read-token"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/system-information/upgrade-status/acknowledge-secret-verification")
+                        .with(csrf())
+                        .header("Authorization", "Bearer system-write-token"))
                 .andExpect(status().isOk());
     }
 

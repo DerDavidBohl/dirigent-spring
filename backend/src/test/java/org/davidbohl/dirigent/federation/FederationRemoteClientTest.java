@@ -164,4 +164,35 @@ class FederationRemoteClientTest {
         Assertions.assertEquals("", forwarded.body());
         Assertions.assertFalse(forwarded.body().contains("sensitive-remote-error"));
     }
+
+    @Test
+    void allowsFederatedUpgradeStatusReadsAndAcknowledgement() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn("{}");
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+        FederationProperties.RemoteInstance instance = new FederationProperties.RemoteInstance();
+        instance.setBaseUrl("https://remote.example");
+        instance.setToken("remote-token");
+        FederationRemoteClient client = new FederationRemoteClient(httpClient, new ObjectMapper());
+
+        client.forward(instance, HttpMethod.GET,
+                "/api/v1/system-information/upgrade-status", null, null);
+        client.forward(instance, HttpMethod.POST,
+                "/api/v1/system-information/upgrade-status/acknowledge-secret-verification", null, null);
+
+        var requests = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
+        verify(httpClient, org.mockito.Mockito.times(2))
+            .send(requests.capture(), any(HttpResponse.BodyHandler.class));
+        assertEquals("GET", requests.getAllValues().get(0).method());
+        assertEquals(URI.create("https://remote.example/api/v1/system-information/upgrade-status"),
+            requests.getAllValues().get(0).uri());
+        assertEquals("POST", requests.getAllValues().get(1).method());
+        assertEquals(URI.create("https://remote.example/api/v1/system-information/upgrade-status/"
+            + "acknowledge-secret-verification"), requests.getAllValues().get(1).uri());
+        assertThrows(IllegalArgumentException.class,
+            () -> client.forward(instance, HttpMethod.GET,
+                "/api/v1/system-information/upgrade-status/extra", null, null));
+    }
 }
