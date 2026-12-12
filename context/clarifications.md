@@ -47,93 +47,82 @@ Resolved against the current code by REQ-001, REQ-004, REQ-007, ADR-003, ADR-005
 
 **ID: CLR-005**
 
-Resolved against the current API by REQ-008 through REQ-013 and COD-004. Command endpoints acknowledge requests before asynchronous work necessarily completes. Clients poll existing deployment or update resources for progress; no operation IDs are used. Error envelopes remain endpoint/framework-specific rather than standardized. Caught update-apply failures are logged and published as events for optional notification; update rows are removed and no durable result is retained.
+The described update-resource polling and apply outcomes were v3 behavior and are superseded by REQ-011, which removes those routes in 4.0. Deployment command acknowledgements and state/message reporting remain governed by REQ-008, REQ-009, and COD-004.
 
-**Status:** Resolved.
+**Status:** Resolved for 4.0; update API retired.
 
-**Dependencies:** ADR-001, ADR-002, ADR-004, REQ-002, REQ-004, CLR-002
-
-Deployment lifecycle outcomes are exposed through state/message, subject to the limitations in REQ-002. Update progress uses `isRunning`, while final update-apply outcome is not queryable through the API. The webhook does not inspect an event-type header; any compatible body can publish an event. There is no explicit deduplication.
-
-The current API schemas and paths are normative as listed in REQ-008 through REQ-013. Validation errors retain endpoint/framework-specific behavior; a shared error envelope is not part of the current contract.
+**Dependencies:** REQ-008, REQ-009, REQ-011, COD-004
 
 ### Secret lifecycle and replacement semantics
 
 **ID: CLR-006**
 
-Resolved against the current code by REQ-003, REQ-010, UX-003, and SEC-001. The key string identifies the record; missing or JSON-null values are not written on update, while empty strings are encrypted. Deletion removes the record and its associations. The configured 16-character key is used with the Java `AES` transformation without an explicit nonce/tag or rotation workflow. Secret listings omit values; the editor does not explain retain-versus-replace behavior.
+The 3.x behavior described below is historical and is superseded for 4.0 by REQ-003, REQ-024, REQ-025, SEC-001, and UX-003. The 4.0 contract requires authenticated encryption, explicit stored/missing status, one-time legacy migration with backup/recovery, and offline key rotation.
 
-**Status:** Resolved.
+**Status:** Superseded for 4.0; retained as historical 3.x behavior.
 
-**Dependencies:** REQ-003, SEC-001, UX-003, QUA-002
-
-Secret associations may refer to names that are not currently configured. The path key identifies the stored record; the request body's key field is not used by the controller.
+**Dependencies:** REQ-003, REQ-024, REQ-025, SEC-001, UX-003
 
 ### Image-update discovery and application rules
 
 **ID: CLR-007**
 
-Resolved against the current code by REQ-006 and REQ-011. Discovery queries Compose-labeled containers including stopped containers, resolves image references, and compares registry manifest digest strings with local Docker image IDs without explicit platform selection. Apply runs Compose `up --pull always --force-recreate`; its exit code is not checked. Update rows are deleted after the async attempt, so no durable result or rollback is available.
+Image-update behavior described below is historical 3.x behavior and is removed in 4.0 by REQ-006, REQ-011, REQ-019, and REQ-020. Existing update rows are removed during protected migration; deployment definitions and containers are preserved.
 
-**Status:** Resolved.
+**Status:** Superseded for 4.0; feature removed.
 
-**Dependencies:** REQ-001, REQ-002, SEC-002, UX-004, QUA-001
+**Dependencies:** REQ-006, REQ-011, REQ-019, REQ-020, REQ-024
 
 
 ### Registry and notification integration tuning
 
 **ID: CLR-008**
 
-SEC-002, QUA-001, QUA-003, REQ-006, and SEC-006 describe current registry, notification, and diagnostic behavior.
+The 3.x registry digest lookup and image-update diagnostic observations below are historical. Registry login for private-image deployment pulls remains supported by SEC-002 and REQ-006. Notification delivery remains optional under QUA-003 and UX-004; update-specific notification categories are removed in 4.0.
 
-**Status:** Resolved.
+**Status:** Resolved for 4.0; deployment registry authentication retained, image-update behavior removed.
 
-**Dependencies:** SEC-002, QUA-001, QUA-003, UX-004
-
-One optional Gotify destination is configured by base URL and token; four event categories are fixed. The private internally invoked `@Retryable` method catches `Throwable`, so effective retries are not guaranteed. Registry login failures are caught and logged; digest lookup failures are logged and skipped. A nonzero start `up` result sets `FAILED`; update-apply exit codes are not checked.
+**Dependencies:** SEC-002, QUA-001, QUA-003, REQ-006, UX-004
 
 ### Operator workflows and accessibility expectations
 
 **ID: CLR-009**
 
-Resolved against the current UI by UX-001 through UX-005. The deployments page displays state/message and polls every two seconds; the updates page polls update rows and shows request/loading indicators. No last-refresh timestamp or explicit deployment stale/error state is shown. Start has a force-recreate dialog, Stop is direct, and secret deletion requires a second click. The editor does not explain value retention. WCAG 2.2 AA conformance has not been established.
+The described Updates page, polling, and update controls are historical v3 UI behavior and are superseded by UX-005, UX-007, and UX-009. The 4.0 dashboard shows the selected instance version and upgrade guidance; there is no image-update page or dashboard panel.
 
-**Status:** Resolved at the normative workflow level.
+**Status:** Resolved for 4.0; image-update workflow removed.
 
-**Dependencies:** UX-001, UX-002, UX-003, UX-004, REQ-002
-
+**Dependencies:** UX-005, UX-007, UX-009, UX-010, REQ-006
 
 ### Installation and operational configuration contract
 
 **ID: CLR-010**
 
-Resolved against the current architecture by ADR-005 and ADR-006. The service expects Docker access, SQLite persistence, configuration/deployment directories, and optional external integrations. No backup/restore, key rotation, or versioned database migration workflow is implemented in the described architecture. Reconciliation can be requested again but has no transactional or exactly-once guarantee.
+The 3.x topology used SQLite persistence without a documented backup/restore or secret-key rotation workflow. For 4.0, startup upgrade backup, migration, restoration, and key rotation expectations are specified by REQ-024, SEC-001, ADR-005, and UX-010. Reconciliation remains repeatable but does not provide exactly-once execution.
 
-**Status:** Resolved at the supported-topology level.
+**Status:** Resolved for 4.0 upgrade behavior; general-purpose backup/restore remains outside scope.
 
-**Dependencies:** ADR-001, REQ-005, SEC-001, SEC-003, QUA-001
-
+**Dependencies:** REQ-024, SEC-001, ADR-005, UX-010
 
 ### Measurable quality and verification expectations
 
 **ID: CLR-011**
 
-Resolved by QUA-004. Backend tests cover process invocation and selected registry/image parsing/authentication paths. Dedicated secret, config-validation, webhook, lifecycle-controller, frontend, and accessibility tests remain absent. Pull-request and image-build workflows run `make test`, and manual publishing passes that gate before version changes and tagging. No numeric service target is established.
+The listed v3 test-coverage gaps are historical. The 4.0 acceptance basis is QUA-004, QUA-013, and COD-010, including tests for migration/recovery, secret status, token preservation, real TLS handshakes, and frontend instance/version states.
 
-**Status:** Resolved for the current verification policy.
+**Status:** Resolved for 4.0 verification scope.
 
-**Dependencies:** QUA-001, QUA-002, QUA-003, CLR-003
-
+**Dependencies:** QUA-004, QUA-013, COD-010
 
 ### Implementation and compatibility standards
 
 **ID: CLR-012**
 
-Resolved against the current code by COD-004. Request and YAML validation mostly rely on framework defaults; only deployment-not-found has an explicit controller-local ProblemDetail handler. Async operations return before completion and have no operation IDs. Persistence uses ORM schema update behavior without explicit migrations. Error formatting and validation behavior are not uniform.
+The 3.x persistence path relied on ORM schema update behavior. For 4.0, the upgrade uses the explicit backup/recovery migration gate in ADR-005 and COD-004. Existing endpoint-specific error and asynchronous acknowledgement semantics remain unless their contract is changed.
 
-**Status:** Resolved at the normative convention level.
+**Status:** Resolved for 4.0 migration architecture.
 
-**Dependencies:** COD-001, COD-002, COD-003, ADR-001, ADR-002, QUA-001
+**Dependencies:** COD-004, ADR-005, REQ-024, QUA-013
 
 ### Initial frontend bundle size
 
@@ -144,3 +133,23 @@ The initial frontend bundle exceeds the 500 kB warning budget and, with the Mate
 **Status:** Open.
 
 **Dependencies:** UX-006
+
+### Dirigent-owned TLS compatibility and hybrid exchange
+
+**ID: CLR-014**
+
+Resolved by REQ-021, SEC-014, SEC-016, SEC-017, and ADR-011. Federation uses TLS 1.3 and prefers JDK 27 JSSE `X25519MLKEM768` when available; other Dirigent-owned HTTPS requires TLS 1.2 or newer and prefers TLS 1.3. Verified classical key exchange is allowed when hybrid is unavailable. No failed handshake is retried with weaker settings or without peer verification. Hybrid exchange does not provide post-quantum authentication. Git/SSH, Docker-to-registry traffic, and reverse-proxy-terminated connections remain separately managed boundaries.
+
+**Status:** Resolved for 4.0.
+
+**Dependencies:** REQ-021, SEC-014, SEC-016, SEC-017, ADR-011
+
+### Upgrade backup, migration, and recovery behavior
+
+**ID: CLR-015**
+
+Resolved by REQ-024, REQ-025, SEC-001, ADR-005, UX-010, and QUA-013. The 4.0 upgrade creates a protected database backup before mutation, completes migration before serving or deployment synchronization, restores incomplete migrations on failure/restart, and never starts/stops/restarts deployments during migration. The backup and matching v3 key remain operator-managed recovery assets until explicitly retired.
+
+**Status:** Resolved for 4.0.
+
+**Dependencies:** REQ-024, REQ-025, SEC-001, ADR-005, UX-010, QUA-013

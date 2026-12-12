@@ -98,7 +98,6 @@ export class Shell {
     {label: 'Dashboard', path: '/', exact: true},
     {label: 'Instances', path: '/instances'},
     {label: 'Deployments', path: '/deployments'},
-    {label: 'Updates', path: '/updates'},
     {label: 'Secrets', path: '/secrets'},
     {label: 'Machine tokens', path: '/settings/tokens'}
   ];

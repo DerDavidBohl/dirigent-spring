@@ -16,7 +16,9 @@ import org.davidbohl.dirigent.deployments.management.model.DeploymentDto;
 import org.davidbohl.dirigent.deployments.state.DeploymentStatePersistingService;
 import org.davidbohl.dirigent.deployments.state.entity.DeploymentStateEntity;
 import org.davidbohl.dirigent.system.SystemInformation;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 
@@ -30,16 +32,20 @@ public class FederationService {
     private final CachedDeploymentsConfigurationProvider configurationProvider;
     private final DeploymentStatePersistingService stateService;
     private final String localInstanceName;
+        private final String localVersion;
 
     public FederationService(FederationProperties properties, FederationRemoteClient remoteClient,
             CachedDeploymentsConfigurationProvider configurationProvider,
             DeploymentStatePersistingService stateService,
+            ObjectProvider<BuildProperties> buildProperties,
             @Value("${dirigent.instanceName:Unknown Instance}") String localInstanceName) {
         this.properties = properties;
         this.remoteClient = remoteClient;
         this.configurationProvider = configurationProvider;
         this.stateService = stateService;
         this.localInstanceName = localInstanceName;
+        BuildProperties build = buildProperties.getIfAvailable();
+        this.localVersion = build == null ? "" : build.getVersion();
     }
 
     public List<FederatedInstance> getInstances() {
@@ -95,7 +101,7 @@ public class FederationService {
                             state == null ? "" : state.getMessage());
                 })
                 .toList();
-        return new FederatedInstance("local", localInstanceName, true, deployments, "");
+        return new FederatedInstance("local", localInstanceName, localVersion, true, deployments, "");
     }
 
     private FederatedInstance getRemoteInstance(String id, FederationProperties.RemoteInstance remote,
@@ -111,7 +117,8 @@ public class FederationService {
             List<FederatedDeployment> deployments = remoteDeployments.join().stream()
                     .map(this::toFederatedDeployment)
                     .toList();
-            return new FederatedInstance(id, information.join().instanceName(), true, deployments, "");
+            SystemInformation remoteInfo = information.join();
+            return new FederatedInstance(id, remoteInfo.instanceName(), remoteInfo.version(), true, deployments, "");
         } catch (Exception exception) {
             Throwable cause = exception instanceof CompletionException && exception.getCause() != null
                     ? exception.getCause() : exception;
@@ -167,7 +174,7 @@ public class FederationService {
     }
 
     private FederatedInstance unavailable(String id, String reason) {
-        return new FederatedInstance(id, id, false, List.of(), "Unable to reach this instance: " + reason + ".");
+        return new FederatedInstance(id, id, "", false, List.of(), "Unable to reach this instance: " + reason + ".");
     }
 
     private boolean isValidId(String id) {

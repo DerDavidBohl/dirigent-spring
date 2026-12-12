@@ -2,7 +2,6 @@ import {TestBed} from '@angular/core/testing';
 import {provideHttpClient} from '@angular/common/http';
 import {HttpTestingController, provideHttpClientTesting} from '@angular/common/http/testing';
 import {DeploymentsApi} from './deployments-api';
-import {UpdatesApi} from './updates-api';
 import {SecretsApi} from './secrets-api';
 import {SystemApi} from './system-api';
 import {TokensApi} from './tokens-api';
@@ -34,17 +33,6 @@ describe('API services', () => {
     expect(http.expectOne('api/v1/deployments/app/stop').request.method).toBe('POST');
   });
 
-  it('lists, checks and runs updates', () => {
-    const api = TestBed.inject(UpdatesApi);
-    api.list().subscribe();
-    api.check().subscribe();
-    const update = {deploymentName: 'a', service: 's', image: 'i', isRunning: false};
-    api.run(update).subscribe();
-    expect(http.expectOne('api/v1/deployment-updates').request.method).toBe('GET');
-    expect(http.expectOne('api/v1/deployment-updates/check').request.method).toBe('POST');
-    expect(http.expectOne('api/v1/deployment-updates/run').request.body).toEqual(update);
-  });
-
   it('manages secrets with the restart flag', () => {
     const api = TestBed.inject(SecretsApi);
     const secret = {key: 'db', value: 'x', environmentVariable: 'DB', deployments: ['a']};
@@ -64,14 +52,10 @@ describe('API services', () => {
   it('routes operational API calls through the selected remote instance', () => {
     TestBed.inject(FederationTarget).select('office');
     const deployments = TestBed.inject(DeploymentsApi);
-    const updates = TestBed.inject(UpdatesApi);
     const secrets = TestBed.inject(SecretsApi);
     const system = TestBed.inject(SystemApi);
     deployments.start('web app', false).subscribe();
     deployments.stop('web app').subscribe();
-    updates.list().subscribe();
-    updates.check().subscribe();
-    updates.run({deploymentName: 'app', service: 'web', image: 'example/app', isRunning: false}).subscribe();
     secrets.list().subscribe();
     const secret = {key: 'db', value: 'sensitive', environmentVariable: 'DB', deployments: ['app']};
     secrets.put(secret, false).subscribe();
@@ -79,9 +63,6 @@ describe('API services', () => {
     system.info().subscribe();
     expect(http.expectOne('api/v1/federation/instances/office/deployments/web%20app/start?forceRecreate=false').request.method).toBe('POST');
     expect(http.expectOne('api/v1/federation/instances/office/deployments/web%20app/stop').request.method).toBe('POST');
-    expect(http.expectOne('api/v1/federation/instances/office/deployment-updates').request.method).toBe('GET');
-    expect(http.expectOne('api/v1/federation/instances/office/deployment-updates/check').request.method).toBe('POST');
-    expect(http.expectOne('api/v1/federation/instances/office/deployment-updates/run').request.method).toBe('POST');
     expect(http.expectOne('api/v1/federation/instances/office/secrets').request.method).toBe('GET');
     expect(http.expectOne('api/v1/federation/instances/office/secrets/db?restartDeployments=false').request.method).toBe('PUT');
     expect(http.expectOne('api/v1/federation/instances/office/secrets/db?restartDeployments=true').request.method).toBe('DELETE');

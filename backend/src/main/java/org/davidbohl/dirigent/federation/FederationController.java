@@ -72,21 +72,6 @@ public class FederationController {
             null, null, "stop-deployment");
     }
 
-    @GetMapping("/instances/{id}/deployment-updates")
-    public ResponseEntity<String> getUpdates(@PathVariable String id) {
-        return forward(id, HttpMethod.GET, "/api/v1/deployment-updates", null, null);
-    }
-
-    @PostMapping("/instances/{id}/deployment-updates/check")
-    public ResponseEntity<String> checkUpdates(@PathVariable String id) {
-        return forward(id, HttpMethod.POST, "/api/v1/deployment-updates/check", null, null, "check-updates");
-    }
-
-    @PostMapping("/instances/{id}/deployment-updates/run")
-    public ResponseEntity<String> runUpdate(@PathVariable String id, @RequestBody Object update) {
-        return forward(id, HttpMethod.POST, "/api/v1/deployment-updates/run", null, update, "apply-update");
-    }
-
     @GetMapping("/instances/{id}/secrets")
     public ResponseEntity<String> getSecrets(@PathVariable String id) {
         return forward(id, HttpMethod.GET, "/api/v1/secrets", null, null);

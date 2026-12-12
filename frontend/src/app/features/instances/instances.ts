@@ -23,6 +23,9 @@ import {FederationDirectory} from '../../core/federation/federation-directory';
               <p class="text-sm" [class]="instance.available ? 'text-slate-600 dark:text-slate-300' : 'text-alert-700 dark:text-alert-300'">
                 {{ instance.available ? 'Connected' : instance.error }}
               </p>
+              <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                Version: <span data-testid="instance-version">{{ instance.available ? (instance.version || 'Unknown') : 'Unavailable' }}</span>
+              </p>
             </div>
             <button type="button" class="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
                   [disabled]="!instance.available" (click)="useInstance(instance.id)">Manage this instance</button>

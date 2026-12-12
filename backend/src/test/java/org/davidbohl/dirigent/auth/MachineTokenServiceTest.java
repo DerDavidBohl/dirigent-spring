@@ -75,6 +75,8 @@ class MachineTokenServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.create(
                 new MachineTokenCreateRequest("Empty", Set.of(), null), "operator"));
         assertThrows(IllegalArgumentException.class, () -> service.create(
+                new MachineTokenCreateRequest("Retired", Set.of("updates:read"), futureExpiry()), "operator"));
+        assertThrows(IllegalArgumentException.class, () -> service.create(
                 new MachineTokenCreateRequest("No expiry", Set.of("deployments:read"), null), "operator"));
     }
 

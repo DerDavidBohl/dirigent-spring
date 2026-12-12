@@ -28,31 +28,31 @@ These records define the current versioned JSON API resource surface used by the
 
 **ID: REQ-010**
 
-`GET /api/v1/secrets` returns a JSON array with `key`, `environmentVariable`, `value`, and `deployments`; list responses always set `value` to null. `PUT /api/v1/secrets/{key}` accepts those fields as a JSON object and an optional `restartDeployments` boolean query parameter, default false. The path key identifies the secret and takes precedence over a different `key` field in the body. `DELETE /api/v1/secrets/{key}` accepts the same optional query parameter. PUT and DELETE return empty success responses. Deleting a nonexistent key is idempotent and returns the same success response as deleting an existing key. Secret value update semantics and association policy are specified in REQ-003.
+`GET /api/v1/secrets` returns a JSON array with `key`, `environmentVariable`, `value`, `valueStatus`, and `deployments`; list responses always set `value` to null. `valueStatus` is `STORED` or `MISSING` and never reveals a secret value. `PUT /api/v1/secrets/{key}` accepts the secret fields and an optional `restartDeployments` boolean query parameter, default false. A null value retains an existing value; an intentionally empty string is stored. The path key identifies the secret. `DELETE /api/v1/secrets/{key}` accepts the same optional query parameter. PUT and DELETE return empty success responses. Deleting a nonexistent key is idempotent. Missing-value deployment safeguards are specified in REQ-025.
 
 **Dependencies:** REQ-003, SEC-001, SEC-005, UX-003
 
 **Verification expectation:** Contract tests verify redacted list values, request field shape, defaults, idempotent deletion, and that no response reveals stored secret values.
 
-### Image-update resource and commands
+### Retired image-update resource and commands
 
 **ID: REQ-011**
 
-`GET /api/v1/deployment-updates` returns a JSON array of update objects with `deploymentName`, `service`, `image`, and `isRunning`. `POST /api/v1/deployment-updates/run` accepts one update object with those fields and requests applying the selected service update. `POST /api/v1/deployment-updates/check` requests an update scan and has no request body. Command responses have no body; their HTTP success acknowledges the request, not completion. Clients poll `GET /api/v1/deployment-updates`; `isRunning` indicates that an update is in progress. No operation ID or durable update-operation history is exposed, and clients cannot reliably distinguish a completed success from a completed failure through this resource. Apply failures are reported through logs and, when configured, notifications. Image discovery/application behavior is specified in REQ-006.
+In Dirigent 4.0, `GET /api/v1/deployment-updates`, `POST /api/v1/deployment-updates/run`, and `POST /api/v1/deployment-updates/check` are removed and are not served. No replacement image-update API exists. Image-update permissions are removed from the supported machine-token permissions and from existing tokens during upgrade as specified in REQ-006 and REQ-024.
 
-**Dependencies:** REQ-006, UX-004, UX-005, ADR-001
+**Dependencies:** REQ-006, REQ-024, ADR-001
 
-**Verification expectation:** Contract tests verify response and request fields, paths, methods, no-body check command, empty acknowledgment responses, update progress polling, and that update-apply failures do not create a durable API result.
+**Verification expectation:** Contract tests verify the removed routes are not registered and authorization cannot grant the retired scopes.
 
 ### System-information resource
 
 **ID: REQ-012**
 
-`GET /api/v1/system-information` returns a JSON object with `instanceName` and `gitUrl`, both represented as strings. The configured instance name defaults to `Unknown Instance`; an unavailable deployment-list Git URL is represented as an empty string.
+`GET /api/v1/system-information` returns a JSON object with `instanceName`, `gitUrl`, and `version`, all represented as strings. The configured instance name defaults to `Unknown Instance`; an unavailable deployment-list Git URL is represented as an empty string. `version` is the running backend's build version; when unavailable it is an empty string, which clients render as `Unknown` for a reachable compatible instance.
 
-**Dependencies:** REQ-001, UX-001, ADR-001
+**Dependencies:** REQ-001, REQ-026, UX-007, ADR-001
 
-**Verification expectation:** Contract tests verify response field names, string types, and defaults when values are not configured.
+**Verification expectation:** Contract tests verify response field names, string types, configured build version, and fallback when version metadata is unavailable.
 
 ### Gitea repository-event endpoint
 
@@ -84,15 +84,15 @@ Dirigent supports browser authentication through either a configured OpenID Conn
 
 **ID: REQ-015**
 
-An administrator can issue, list, and revoke machine API tokens. A token is displayed only once when created, must expire within 366 days, and is granted explicitly selected permissions. Token listings expose metadata and permissions, including when the token was last used, but never the token value. Tokens authenticate API clients without creating browser sessions.
+An administrator can issue, list, and revoke machine API tokens. A token is displayed only once when created, must expire within 366 days, and is granted explicitly selected supported permissions. Token listings expose metadata and permissions, including when the token was last used, but never the token value. Tokens authenticate API clients without creating browser sessions.
 
 **Rationale:** Automation needs non-interactive access without sharing a human password or an administrator browser session.
 
-**Constraints:** Tokens are revocable and scoped to supported API operations, including the dedicated `webhooks:trigger` permission. Every token must have an expiry no more than 366 days after creation; non-expiring tokens are not issued. Tokens do not authenticate interactive browser sessions. Webhook callers should not receive unrelated API permissions.
+**Constraints:** Supported permissions include deployment lifecycle, secrets, system information, and the dedicated `webhooks:trigger` permission. `updates:read` and `updates:write` are not supported in 4.0. A token may have an explicit empty permission set after upgrade and must then authorize no protected operation. Every token has an expiry no more than 366 days after creation. Tokens do not authenticate interactive browser sessions. Webhook callers should not receive unrelated API permissions.
 
-**Dependencies:** SEC-008, ADR-007, UX-006
+**Dependencies:** REQ-006, SEC-008, ADR-007, UX-006
 
-**Verification expectation:** Tests verify one-time token disclosure, stored-token non-disclosure, permission enforcement, mandatory bounded expiry, expiration, revocation, and last-use recording.
+**Verification expectation:** Tests verify one-time token disclosure, stored-token non-disclosure, supported and removed permissions, permission enforcement including an empty permission set, bounded expiry, expiration, revocation, and last-use recording.
 
 ### Server-side account provisioning command
 
@@ -126,26 +126,26 @@ An operator with server access can reset a local administrator password through 
 
 **ID: REQ-019**
 
-When federation is configured, the dashboard presents the local instance and each configured remote instance with its instance name, connection status, and operational resources supported by the dashboard. Federation configuration is supplied at runtime and is not managed through the public API. Remote accounts, OIDC configuration, and machine-token administration remain local to each instance.
+When federation is configured, the dashboard presents the local instance and each configured remote instance with its instance name, connection status, reported backend version, and operational resources supported by the dashboard. Federation configuration is supplied at runtime and is not managed through the public API. Remote accounts, OIDC configuration, and machine-token administration remain local to each instance. An unreachable or incompatible instance has `Unavailable` version status, not a guessed or stale version.
 
-**Rationale:** Operators need a consolidated view of deployment health across independently hosted Dirigent instances while each instance retains control of its own host.
+**Rationale:** Operators need a consolidated view of deployment health and version across independently hosted Dirigent instances while each instance retains control of its own host.
 
-**Constraints:** Federation is optional. Remote operations are limited to the existing deployment lifecycle, image update, and secret APIs. A failure for one remote is visible for that remote and does not hide local data or successful remote results. Existing per-instance API contracts remain unchanged. When a remote is unreachable, both the instance's error state and the hub log state a diagnosable reason from a fixed set of categories (timeout, connection failure, TLS/certificate failure, remote HTTP status such as rejected token, invalid configuration, unexpected error); the log additionally names the instance ID and underlying exception type. Neither exposes URLs, tokens, or raw exception text to callers.
+**Constraints:** Federation is optional and only 4.0-to-4.0 is supported. Remote operations are limited to deployment lifecycle, secret, and system-information APIs; image-update routes are absent. A failure for one remote is visible for that remote and does not hide local data or successful remote results. When a remote is unreachable, diagnostics use a fixed reason category and do not expose URLs, tokens, or raw exception text.
 
-**Dependencies:** ADR-009, REQ-008, REQ-012, SEC-014, UX-009
+**Dependencies:** ADR-009, REQ-008, REQ-012, REQ-026, SEC-014, UX-009
 
-**Verification expectation:** Tests verify local and multiple remote resources, per-remote connection failures including the reported reason category, and relay of only the documented operations to the selected instance.
+**Verification expectation:** Tests verify local and multiple remote resources and versions, per-remote connection failures, and relay only of documented operations to the selected instance.
 
 ### Federation exposes a fixed set of remote API operations
 
 **ID: REQ-020**
 
-The federation API exposes explicitly routed, instance-scoped operations corresponding to the existing frontend workflows: read deployments, start/stop one deployment or start all; read updates, check for updates, and apply a selected update; read secrets and create/update/delete a secret; and read system information. Operations are routed only to the configured instance ID and corresponding fixed remote API path and method. Unknown instances, paths, and operations are rejected. Remote command responses preserve the remote API's acknowledgment semantics.
+The federation API exposes explicitly routed, instance-scoped operations corresponding to the 4.0 workflows: read deployments, start/stop one deployment or start all; read and modify secrets; and read system information. Image-update operations are not in the allowlist. Operations are routed only to the configured instance ID and corresponding fixed remote API path and method. Unknown instances, paths, and operations are rejected. Remote command responses preserve the remote API's acknowledgment semantics.
 
-**Rationale:** A closed route set supports the current operational dashboard without creating an arbitrary HTTP proxy or granting access to remote identity administration.
+**Rationale:** A closed route set supports the operational dashboard without creating an arbitrary HTTP proxy or granting access to remote identity administration.
 
 **Constraints:** Human callers must be authenticated as hub administrators. Remote credentials are selected per instance and the remote Dirigent independently enforces the permission required for each operation. Secret request bodies are forwarded only to the selected HTTPS remote and must not be logged or stored by the hub. New remote API operations require an explicit contract and security review before being added.
 
-**Dependencies:** ADR-009, REQ-008, REQ-010, REQ-011, REQ-012, SEC-005, SEC-014, SEC-015
+**Dependencies:** ADR-009, REQ-008, REQ-010, REQ-012, SEC-005, SEC-014, SEC-015
 
 **Verification expectation:** Controller/client tests verify allowed methods and paths, rejection of unknown instance/resource/operation, correct per-instance token use, preserved response status/body where applicable, and absence of remote auth/token-management routes.

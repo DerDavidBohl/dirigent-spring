@@ -200,6 +200,16 @@ public class DeploymentsService {
 
     private void deploy(Deployment deployment, boolean forceRecreate) {
 
+        List<String> missingSecrets = secretService.getMissingSecretNames(deployment.name());
+        if (!missingSecrets.isEmpty()) {
+            String message = "Deployment '%s' cannot start because missing secret values: %s"
+                    .formatted(deployment.name(), String.join(", ", missingSecrets));
+            logger.warn(message);
+            applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deployment.name(),
+                    DeploymentStateEntity.State.FAILED, message));
+            return;
+        }
+
         try {
 
             logger.debug("Deploying {}", deployment.name());

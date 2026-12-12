@@ -9,8 +9,6 @@ public enum MachineTokenPermission {
     DEPLOYMENTS_WRITE("deployments:write"),
     SECRETS_READ("secrets:read"),
     SECRETS_WRITE("secrets:write"),
-    UPDATES_READ("updates:read"),
-    UPDATES_WRITE("updates:write"),
     SYSTEM_READ("system:read"),
     WEBHOOKS_TRIGGER("webhooks:trigger");
 

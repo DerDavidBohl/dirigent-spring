@@ -46,7 +46,7 @@ Dirigent simplifies **GitOps for Docker Compose deployments** by automating the 
 - **Automated sync**: Push changes to your Git repo, and Dirigent handles deployment — no manual `docker compose` commands needed.
 
 ### 🔄 **Seamless Git Integration**
-- **Webhook-driven updates**: Trigger deployments automatically when your repo changes
+- **Webhook-driven reconciliation**: Trigger deployments automatically when your repository changes
 - **Centralized management**: Define all deployments in a single `deployments.yml` file for easy orchestration.
 
 ### 🚀 **Self-Hosting Made Simple**
@@ -90,7 +90,6 @@ services:
       - DIRIGENT_GOTIFY_BASEURL= # optional
       - DIRIGENT_GOTIFY_TOKEN= # optional
       - DIRIGENT_INSTANCENAME= # optional but recommended
-      - DIRIGENT_UPDATES_DISABLED= # optional
       - DIRIGENT_AUTH_COOKIE_SECURE=true # use HTTPS in production
       # Optional OIDC login. Set ENABLED=true and provide client ID, secret, and HTTPS issuer URI.
       - DIRIGENT_OIDC_ENABLED=false
@@ -141,7 +140,6 @@ docker run -d \
   -e DIRIGENT_GOTIFY_BASEURL= \
   -e DIRIGENT_GOTIFY_TOKEN= \
   -e DIRIGENT_INSTANCENAME= \
-  -e DIRIGENT_UPDATES_DISABLED= \
   -e DIRIGENT_AUTH_COOKIE_SECURE=true \
   -e DIRIGENT_OIDC_ENABLED=false \
   -e DIRIGENT_OIDC_CLIENT_ID= \
@@ -179,7 +177,6 @@ docker run -d \
 | DIRIGENT_GOTIFY_BASEURL               | Gotify Base URL for Notification, when deployments fail                                               |                  |
 | DIRIGENT_GOTIFY_TOKEN                 | Gotify Token for Notification, when deployments fail                                                  |                  |
 | DIRIGENT_INSTANCENAME                 | Name of your Instance (shown in Web UI and notification titles)                                                       |                  |
-| DIRIGENT_UPDATES_DISABLED             | Disable Update Feature                                                                                |`false`           |
 | DIRIGENT_AUTH_COOKIE_SECURE           | Set Secure on session and CSRF cookies; use HTTPS in production                                       | `true`           |
 | DIRIGENT_OIDC_ENABLED                 | Enable OIDC login                                                                                    | `false`          |
 | DIRIGENT_OIDC_CLIENT_ID               | OIDC client identifier (required when enabled)                                                       |                  |
@@ -230,7 +227,7 @@ Use the dashboard's **Machine tokens** page (`/settings/tokens`) to create scope
 ```bash
 docker exec -it dirigent-app java -jar /app/app.jar --spring.profiles.active=production \
   --create-machine-token federation-hub \
-  --token-permissions deployments:read,deployments:write,updates:read,updates:write,secrets:read,secrets:write,system:read \
+  --token-permissions deployments:read,deployments:write,secrets:read,secrets:write,system:read \
   --token-expires-at 2027-01-01T00:00:00Z
 ```
 
@@ -264,12 +261,7 @@ services:
     image: gitea.example.com/my-org/private-service:latest
 ```
 
-Dirigent uses these credentials in two places:
-
-- To authenticate when checking registry digests for available updates.
-- To run `docker login` before `docker compose up`, including update-triggered deployments.
-
-Registry entries are indexed from zero, so additional registries use `DIRIGENT_REGISTRIES_2_*`, `DIRIGENT_REGISTRIES_3_*`, and so on. Keep tokens in deployment secrets or an environment management system rather than committing them to this file. The password is passed to `docker login` through standard input and is not added to the command arguments.
+Dirigent uses these credentials to run `docker login` before `docker compose up` for private-registry deployments. Dirigent does not discover or apply image updates.
 
 ### deployments.yml
 
@@ -299,7 +291,7 @@ deployments:
 
 - Access to the Docker socket grants broad control over the host's containers; run Dirigent only in an environment trusted with that authority.
 - Dashboard and REST API routes require a local/OIDC administrator session or an authorized scoped service token. Use HTTPS and restrict network reachability as defense in depth.
-- Federation is opt-in and uses indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `_BASE_URL`, and `_TOKEN` settings. Add one entry per remote instance; configure a stable ID, an HTTPS base URL, and a token created on that remote. The token needs only `deployments:read`, `deployments:write`, `updates:read`, `updates:write`, `secrets:read`, `secrets:write`, and `system:read`; do not grant `webhooks:trigger`. Keep tokens in a secret manager, rotate them before expiry, and use TLS certificates trusted by the hub. The hub can start/stop deployments, apply updates, and manage secrets on every configured remote, so compromise of the hub exposes those capabilities. Remote account, OIDC, and machine-token administration remain local to each instance.
+- Federation is opt-in and uses indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `_BASE_URL`, and `_TOKEN` settings. Add one entry per remote instance; configure a stable ID, an HTTPS base URL, and a token created on that remote. The token needs only `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read`; do not grant `webhooks:trigger`. Keep tokens in a secret manager, rotate them before expiry, and use TLS certificates trusted by the hub. The hub can start/stop deployments and manage secrets on every configured remote, so compromise of the hub exposes those capabilities. Remote account, OIDC, and machine-token administration remain local to each instance.
 - Gitea webhook requests require a machine token with only the `webhooks:trigger` permission where possible. Send it in `Authorization: Bearer <token>`, use HTTPS, set an expiry, and revoke it when the integration is removed. Restrict endpoint reachability as defense in depth.
 - The Docker build excludes `backend/src/main/resources/application-local.properties` and local data. If an image was built before this exclusion, treat local credentials and encryption keys as disclosed and rotate them.
 - Keep registry and Git credentials in an environment-management system and restrict access to the Dirigent host and its configuration.
@@ -367,7 +359,7 @@ Gitea must send `Authorization: Bearer <token>` with a token granted the `webhoo
 
 ### Native HTTPS and certificates
 
-Dirigent serves HTTPS on port `8443` by default. On first startup it creates a self-signed certificate and private key under `/app/data/tls` and reuses them on later starts. Keep the `/app/data` volume persistent and accessible only to the Dirigent process. Set `DIRIGENT_TLS_HOSTNAMES` to the DNS names or IP addresses clients will use before the first startup; generated certificates also include `localhost` and `127.0.0.1`. Publish host port 8443 to container port 8443. Browsers do not automatically trust this certificate; install its public certificate in the browser/OS trust store or use a certificate issued by a trusted CA. Do not bypass hostname or certificate warnings for production use.
+Dirigent serves HTTPS on port `8443` by default. On first startup it creates a self-signed certificate and private key under `/app/data/tls` and reuses them on later starts. Keep the `/app/data` volume persistent and accessible only to
 
 To use your own certificate, mount a PKCS#12 keystore read-only and configure `SERVER_SSL_KEY_STORE`, `SERVER_SSL_KEY_STORE_PASSWORD`, and `SERVER_SSL_KEY_STORE_TYPE=PKCS12`. To keep TLS at a trusted reverse proxy, set `DIRIGENT_TLS_ENABLED=false`, publish/map the backend's HTTP port (8080 by default), and do not expose it directly to untrusted networks. Existing reverse-proxy installations must set this explicitly before upgrading.
 
@@ -393,9 +385,9 @@ Generated certificates rotate automatically: Dirigent checks at startup and ever
 
 ### Federation
 
-Federation is configured on the hub with indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `DIRIGENT_FEDERATION_INSTANCES_<n>_BASE_URL`, and `DIRIGENT_FEDERATION_INSTANCES_<n>_TOKEN` environment variables. The base URL must use HTTPS. The token is created on the remote instance and should include only `deployments:read`, `deployments:write`, `updates:read`, `updates:write`, `secrets:read`, `secrets:write`, and `system:read`; do not grant `webhooks:trigger`.
+Federation is configured on the hub with indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `DIRIGENT_FEDERATION_INSTANCES_<n>_BASE_URL`, and `DIRIGENT_FEDERATION_INSTANCES_<n>_TOKEN` environment variables. The base URL must use HTTPS. The token is created on the remote instance and should include only `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read`; do not grant `webhooks:trigger`.
 
-The hub exposes instance status at `GET /api/v1/federation/instances` and proxies only the existing deployment, update, secret, and system-information workflows under `/api/v1/federation/instances/{id}/...`. Unknown resources are rejected; remote account and token administration are not federated. Remote writes are audited without request bodies or credentials. A remote authentication failure is reported as a gateway error and does not end the hub browser session.
+The hub exposes instance status at `GET /api/v1/federation/instances` and proxies only the existing deployment, secret, and system-information workflows under `/api/v1/federation/instances/{id}/...`. Unknown resources are rejected; remote account and token administration are not federated. Remote writes are audited without request bodies or credentials. A remote authentication failure is reported as a gateway error and does not end the hub browser session.
 
 ### Deployments
 
@@ -467,7 +459,7 @@ Runs the current working tree locally with authentication, isolated from real da
 - All state (database, secrets, tokens, cloned configuration and deployments) lives in `dev/.state` and is git-ignored. `make reset` deletes it; containers already started by a scenario are not removed.
 - Scenarios are local Git repositories built from `dev/scenarios/<name>`: `config/deployments.yml` plus one folder per deployment under `repos/`. Add a folder there to create a new scenario, then run `make scenario SCENARIO=<name>`.
 - Backend tests that need Docker fail when Docker is not running.
-- Requires JDK 25 (see `java.version` in `backend/pom.xml`).
+- Requires JDK 27 (see `java.version` in `backend/pom.xml`).
 
 Fresh start: stop `make dev`, then `make reset dev`.
 
@@ -477,8 +469,6 @@ The roadmap separates planned work from delivered capabilities.
 
 ### Planned
 
-- [ ] Automate image update application (currently operator-triggered) - Work in Progress
-- [ ] Retain and expose completed image-update outcomes
 - [ ] Expand automated test coverage for deployment lifecycle and API integration gaps
 - [ ] Reduce the initial frontend bundle size
 - [ ] Add cleanups (i. e. `docker system prune` or `docker volume prune`)

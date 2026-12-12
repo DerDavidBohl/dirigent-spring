@@ -1,0 +1,41 @@
+# Upgrading from Dirigent 3.x to 4.0
+
+Stop or quiesce every instance before upgrading. The safer rollout is to stop all 3.x instances, then upgrade and verify every instance before restarting federation or reconciliation.
+
+## Removed image-update workflow
+
+The Updates page, dashboard panel, notification workflow, API routes, settings, and `updates:read` / `updates:write` permissions are removed. Retire or change integrations that call the removed APIs. Upgrade migration removes update scopes from existing machine tokens without changing token values, expiry, or revocation state. An update-only token remains valid but permissionless. Private-registry credentials remain available to deployment reconciliation and `docker compose up`.
+
+## Secret migration and backup
+
+Before upgrade, create a protected consistent database backup and retain the existing 16-character 3.x encryption key separately. On first 4.0 startup, Dirigent creates a pre-migration database backup before any mutation. If backup creation or migration fails, startup stops and the backup is restored before it is retained for retry. A matching database and key are required for rollback.
+
+Dirigent uses an automatically created 32-byte key in `data/secrets.key` by default. An operator may set `DIRIGENT_SECRETS_STORAGE_KEY_FILE` to a separately managed key file. The old key is supplied as `DIRIGENT_SECRETS_MIGRATION_LEGACY_KEY` (the legacy `DIRIGENT_SECRETS_ENCRYPTION_KEY` remains a migration compatibility input). Do not silently remove or replace recovery files.
+
+Legacy decryption is unauthenticated; migration success does not prove that a 3.x ciphertext or key was unchanged. Verify affected services after upgrade.
+
+If the old key is unavailable or decryption fails, startup stops and never invents secret values. As an explicit one-time migration option, set `DIRIGENT_SECRETS_MIGRATION_WITHOUT_VALUES=true`. It discards legacy values while preserving secret names, environment-variable names, and deployment associations. Those values are marked missing, block associated deployment starts, and remain recoverable only through database rollback or operator re-entry. The option must not be retained for later normal 4.0 secret writes.
+
+## Key rotation
+
+Stop Dirigent before offline key rotation:
+
+```bash
+java -jar app.jar --spring.profiles.active=production --rotate-secrets-key /secure/new-secrets.key
+```
+
+Back up both the database and old key first. Rotation re-encrypts every stored value and retains a rotation backup. On failure, it restores the database backup and does not restart deployments.
+
+## Upgrade hints and recovery
+
+While the pre-upgrade backup exists, the selected instance dashboard shows its location and rollback guidance. Remove the backup only after rollback is no longer needed. Backups and matching 3.x keys remain sensitive and must be retained separately from the application volume.
+
+A post-migration secret verification hint asks operators to verify affected services. Acknowledging the hint does not establish correctness.
+
+## TLS and federation
+
+Federation requires HTTPS, conventional certificate validation, hostname and certificate checks, and pinned or CA-trusted server identity. The JDK 27 stack permits TLS 1.2/1.3 and may negotiate hybrid key exchange when both peers support it. Hybrid key exchange alone does not authenticate the server post-quantum; authentication remains conventional.
+
+Federation between 3.x and 4.0 is unsupported. Upgrade all instances and configure trust before use. External HTTPS listeners require TLS 1.2 or newer, prefer TLS 1.3, and never retry failed verification with weaker trust settings.
+
+Restore or change a reverse proxy, Docker registry, Git/SSH, or Docker socket trust boundary separately; this guide does not claim that those separately managed connections inherit Dirigent's TLS policy.

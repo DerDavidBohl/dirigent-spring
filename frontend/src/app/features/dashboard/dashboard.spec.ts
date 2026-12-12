@@ -2,25 +2,19 @@ import {TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
 import {Observable, of, throwError} from 'rxjs';
 import {DeploymentsApi} from '../../core/api/deployments-api';
-import {UpdatesApi} from '../../core/api/updates-api';
 import {SystemApi} from '../../core/api/system-api';
-import {DeploymentState, DeploymentUpdate} from '../../core/api/models';
+import {DeploymentState} from '../../core/api/models';
 import {Dashboard} from './dashboard';
 
 describe('Dashboard', () => {
   const list = vi.fn<() => Observable<DeploymentState[]>>();
-  const updatesList = vi.fn<() => Observable<DeploymentUpdate[]>>();
-  const check = vi.fn<() => Observable<void>>();
-
-  function render(deployments: DeploymentState[], updates: DeploymentUpdate[] = []) {
+  function render(deployments: DeploymentState[]) {
     list.mockReturnValue(of(deployments));
-    updatesList.mockReturnValue(of(updates));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         {provide: DeploymentsApi, useValue: {list, start: vi.fn(), stop: vi.fn()}},
-        {provide: UpdatesApi, useValue: {list: updatesList, check}},
-        {provide: SystemApi, useValue: {info: () => of({instanceName: 'home-lab', gitUrl: 'https://git.example/repo.git'})}}
+        {provide: SystemApi, useValue: {info: () => of({instanceName: 'home-lab', gitUrl: 'https://git.example/repo.git', version: '4.0.0-SNAPSHOT'})}}
       ]
     });
     const fixture = TestBed.createComponent(Dashboard);
@@ -33,7 +27,6 @@ describe('Dashboard', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    check.mockReset();
   });
   afterEach(() => vi.useRealTimers());
 
@@ -60,10 +53,10 @@ describe('Dashboard', () => {
     expect(el.querySelector('[data-testid=no-failures]')).not.toBeNull();
   });
 
-  it('shows pending updates and system information', () => {
-    const {el} = render([], [{deploymentName: 'web', service: 'app', image: 'nginx:1', isRunning: false}]);
-    expect(el.querySelector('[data-testid=update-item]')?.textContent).toContain('nginx:1');
+  it('shows system information including the running backend version', () => {
+    const {el} = render([]);
     expect(el.querySelector('[data-testid=instance-name]')?.textContent).toBe('home-lab');
+    expect(el.querySelector('[data-testid=instance-version]')?.textContent).toBe('4.0.0-SNAPSHOT');
     expect(el.querySelector('[data-testid=git-url]')?.textContent).toContain('git.example');
     const gitLink = el.querySelector('[data-testid=git-url] a');
     expect(gitLink?.getAttribute('href')).toBe('https://git.example/repo.git');
@@ -74,40 +67,36 @@ describe('Dashboard', () => {
   it('offers no lifecycle actions', () => {
     const {el} = render([dep('a', 'RUNNING')]);
     const labels = Array.from(el.querySelectorAll('button')).map(b => b.textContent?.trim());
-    expect(labels).toEqual(['Check for updates']);
-  });
-
-  it('starts an update check and refreshes the updates', () => {
-    check.mockReturnValue(of(undefined));
-    const {fixture, el} = render([]);
-    (el.querySelector('button') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(check).toHaveBeenCalledTimes(1);
-    expect(updatesList).toHaveBeenCalledTimes(2);
-  });
-
-  it('reports a failed update check', () => {
-    check.mockReturnValue(throwError(() => new Error('x')));
-    const {fixture, el} = render([]);
-    (el.querySelector('button') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('could not be started');
+    expect(labels).toEqual([]);
   });
 
   it('shows an error state when deployments cannot be loaded', () => {
     list.mockReturnValue(throwError(() => new Error('down')));
-    updatesList.mockReturnValue(of([]));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         {provide: DeploymentsApi, useValue: {list}},
-        {provide: UpdatesApi, useValue: {list: updatesList, check}},
-        {provide: SystemApi, useValue: {info: () => of({instanceName: 'x', gitUrl: 'y'})}}
+        {provide: SystemApi, useValue: {info: () => of({instanceName: 'x', gitUrl: 'y', version: '4.0.0-SNAPSHOT'})}}
       ]
     });
     const fixture = TestBed.createComponent(Dashboard);
     vi.advanceTimersByTime(0);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Could not refresh');
+  });
+
+  it('shows an unavailable version when system information cannot be loaded', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {provide: DeploymentsApi, useValue: {list: () => of([])}},
+        {provide: SystemApi, useValue: {info: () => throwError(() => new Error('offline'))}}
+      ]
+    });
+    const fixture = TestBed.createComponent(Dashboard);
+    vi.advanceTimersByTime(0);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid=instance-version]')?.textContent?.trim())
+      .toBe('Unavailable');
   });
 });

@@ -4,15 +4,15 @@
 
 **ID: SEC-001**
 
-The system protects sensitive deployment values using encryption before persistence, while ensuring the decrypted value is only available in the runtime path required by the deployment process.
+The system protects sensitive deployment values at rest with versioned AES-256-GCM authenticated encryption, a fresh random nonce for every encryption, and a 128-bit authentication tag. Each ciphertext is authenticated against its secret identifier. Decryption failures fail closed. Secret values are exposed only to the runtime process that requires them.
 
 **Rationale:** Deployment secrets are high-value operational data and must not be stored in plain text where the database or backup material could expose them.
 
-**Constraints:** Secret values are transformed with the Java `AES` cipher using a configured 16-character key. The cipher mode, nonce, and authentication tag are not specified by the application. The key is supplied through application configuration and is not stored in the secret database. No key-rotation/re-encryption workflow is provided. Treat encrypted database contents and the key as sensitive; possession of both permits recovery of stored values. The described protection does not establish authenticated encryption or tamper detection.
+**Constraints:** Fresh installations generate a random 256-bit key automatically and persist it with restrictive file permissions in durable application storage; an operator may supply a compatible key file instead. Existing installations must never silently replace a missing key. Database backups and their matching keys are paired sensitive recovery assets. A key stored on the same volume as the database does not protect against theft of the whole volume. Offline key rotation must preserve a recoverable database/key pair across interruption and must not run deployment actions. Legacy 3.x ciphertext was unauthenticated; migration cannot establish that its contents were unmodified or that a provided legacy key was correct. When explicitly configured for one-time 3.x migration without values, legacy values are discarded and marked missing while names and associations remain. This option never applies to later 4.0 values.
 
-**Dependencies:** REQ-003, ADR-001
+**Dependencies:** REQ-003, REQ-024, REQ-025, ADR-005
 
-**Verification expectation:** Review confirms encrypted values are persisted and ordinary secret-list responses return null values. Tests do not currently establish confidentiality properties, authenticated encryption, nonce handling, or key rotation.
+**Verification expectation:** Tests verify encryption format and key size, nonce uniqueness across encryptions, secret-ID associated-data enforcement, tamper rejection, secure key creation and missing-key behavior, legacy migration failure handling, key rotation/recovery, and absence of plaintext/key material from diagnostics.
 
 ### Registry authentication must be scoped to the configured host and credentials
 
@@ -74,15 +74,15 @@ All dashboard and REST API access requires an authenticated administrator sessio
 
 **ID: SEC-006**
 
-The current diagnostics do not guarantee redaction of secrets and credentials. Process command strings and process output are written to debug logs; Git operations can pass authenticated repository URLs to the process runner; secret-key validation includes the configured key in its exception message. Deployment and update diagnostics may also include process stderr or exception text.
+Diagnostics must not disclose plaintext deployment secrets, secret-storage keys, machine tokens, registry credentials, or backup contents. Process output and exception text remain sensitive and must not be surfaced as secret values in API responses or operator-facing errors.
 
 **Rationale:** Diagnostics are often retained and shared more broadly than the secret stores they describe; they must not become an alternate credential disclosure channel.
 
-**Constraints:** Credentials embedded in URLs of logged commands are masked before logging. Other paths (process output, exception text, secret-key validation) can still disclose credentials when debug/trace/error logging is enabled or exceptions are retained. Operators should treat logs and diagnostic output as sensitive. No complete redaction layer is guaranteed.
+**Constraints:** Existing command and exception logging paths require review and redaction. Treat logs and diagnostic output as sensitive until tested. Do not log plaintext secrets or old/new key material during upgrade or rotation.
 
-**Dependencies:** SEC-001, SEC-002, SEC-005, QUA-002
+**Dependencies:** SEC-001, SEC-002, SEC-005, QUA-002, QUA-013
 
-**Verification expectation:** Existing tests do not verify log/exception redaction; such checks would be needed before claiming that sensitive diagnostic data is excluded.
+**Verification expectation:** Tests assert secret values and key material are absent from migration logs, exceptions, and API responses; review confirms process output is not logged at normal levels unless necessary to diagnose a command failure.
 
 ### Local and OIDC identities use separate authorization controls
 
@@ -190,15 +190,15 @@ Workflow dispatch inputs and repository-dispatch payloads are untrusted data. Th
 
 **ID: SEC-014**
 
-The federation hub treats remote instance URLs and machine tokens as sensitive operator-provided configuration. It accepts only absolute HTTPS URLs without embedded user information, query, or fragment; redirects are not followed. Tokens are used only for the explicitly allowlisted operations on that configured instance and must never be logged, returned to callers, or persisted in application data. Federation requests use bounded connection and response timeouts, and failures are isolated by instance.
+The federation hub treats remote instance URLs and machine tokens as sensitive operator-provided configuration. It accepts only absolute HTTPS URLs without embedded user information, query, or fragment; redirects are not followed. Tokens are used only for the explicitly allowlisted 4.0 operations on that configured instance and must never be logged, returned to callers, or persisted in application data. Federation requests use TLS 1.3, validated server identity, bounded timeouts, and failures isolated by instance.
 
 **Rationale:** The hub holds credentials capable of reading operational metadata from multiple hosts, and unrestricted outbound URLs or token leakage could expose other services or instances.
 
-**Constraints:** Remote instances must be reachable using the hub's normal TLS trust store; private-network HTTPS endpoints are allowed because the operator explicitly configures them. Tokens must include only the scopes needed by the supported workflows (`deployments:read/write`, `updates:read/write`, `secrets:read/write`, and `system:read`), must be expiring and revocable under SEC-008, and should be rotated by replacing runtime configuration. They must not include `webhooks:trigger`. The hub must not expose remote account, OIDC, or machine-token administration. Remote `401` and `403` responses must not be returned as hub authentication failures or terminate the hub browser session. The credential set grants substantial operational authority; compromise of the hub process or host can compromise every configured remote.
+**Constraints:** Remote instances must be reachable using the hub's normal TLS trust store or the explicitly configured exact certificate pin, with hostname and certificate validity checks retained. Hybrid `X25519MLKEM768` key exchange is preferred when both TLS 1.3 peers support it; verified classical TLS 1.3 remains allowed. No failed handshake may be retried with weaker settings or without peer verification. Tokens require only current deployment, secrets, and `system:read` scopes; `updates:read` and `updates:write` are removed. Tokens remain expiring and revocable under SEC-008 and must not include `webhooks:trigger`. Federation across 3.x and 4.0 is unsupported. Remote authorization failures do not terminate the hub browser session.
 
-**Dependencies:** ADR-009, REQ-015, REQ-020, SEC-006, SEC-008
+**Dependencies:** ADR-009, ADR-011, REQ-015, REQ-020, SEC-008, SEC-016, SEC-017
 
-**Verification expectation:** Tests reject non-HTTPS or malformed URLs, ensure authorization headers are sent only to the configured origin and are not exposed in logs/responses, confirm finite timeouts and no redirect following, verify remote authorization failures do not invalidate the hub session, verify one remote failure does not fail other operations or instance results, and verify failure diagnostics (log and instance error) contain only the fixed reason category and no URL, token, or raw exception text in the returned error.
+**Verification expectation:** Tests reject non-HTTPS/malformed URLs and redirects, ensure authorization headers go only to the configured origin, establish bounded actual HTTP exchanges, verify no token or secret leakage, and test certificate validation and hybrid/classical TLS negotiation.
 
 ### Federated secret values are transient and excluded from diagnostics
 
@@ -218,12 +218,26 @@ Secret values handled through federation are forwarded only to the selected remo
 
 **ID: SEC-016**
 
-Native HTTPS is enabled by default. On first startup, Dirigent creates and persists a self-signed certificate and private key; operators may supply a PKCS#12 keystore instead. A federation client may trust one remote leaf certificate by its SHA-256 fingerprint. HTTPS hostname verification and certificate validity-period checks remain enabled; a pin mismatch, expired certificate, or hostname mismatch fails closed. Without a pin, the JVM's ordinary certificate trust rules apply.
+Dirigent-owned external HTTPS connections require TLS 1.2 or newer and prefer TLS 1.3 with hybrid key exchange when supported. Native HTTPS remains enabled by default. On first startup, Dirigent creates and persists transport identity material; operators may supply a compatible key file or the existing PKCS#12 keystore. A federation client may trust one remote leaf certificate by its SHA-256 fingerprint. Hostname verification and certificate validity-period checks remain enabled; a pin mismatch, expired certificate, or hostname mismatch fails closed. Without a pin, the JVM's ordinary certificate trust rules apply.
 
-**Rationale:** Default direct TLS removes plaintext exposure without requiring a reverse proxy, while explicit pinning allows controlled self-signed certificates without accepting arbitrary certificates.
+**Rationale:** Direct HTTPS protects browser credentials, federation tokens, and remote secret values while preserving validated peer identity.
 
-**Constraints:** Generated and supplied certificates must identify the DNS name or IP address used in the remote base URL. Generated private key material must be persisted with restrictive file permissions and must not be exposed in logs or application responses. Self-signed certificates are not automatically trusted by callers; explicit pinning or CA trust is required. Keystore files/passwords and certificate pins are sensitive operational configuration. Generated certificates rotate automatically within a renewal window before expiry; rotation keeps restrictive permissions, replaces files atomically, never leaves an invalid keystore, never touches operator-supplied keystores, and logs only the public certificate fingerprint. Operators must update pins after rotation (a CA-issued BYOC certificate avoids this), renew BYOC certificates themselves, and distribute trust changes through a secure channel. HTTP compatibility mode is only appropriate behind a trusted TLS-terminating proxy, except for the isolated local manual test environment, which must bind the backend to loopback. Do not provide a trust-all mode or disable endpoint identification.
+**Constraints:** TLS 1.3 is required for federation. Dirigent-owned clients prefer `X25519MLKEM768` and may negotiate a verified classical TLS 1.3 group when a peer does not support hybrid key exchange. Direct browser/API and external HTTPS integrations require TLS 1.2 or newer; TLS 1.2 classical negotiation is allowed only with normal peer verification. Failed handshakes are not retried with weaker protocol versions, groups, or trust rules. JDK 27 JSSE supplies TLS 1.3 hybrid key exchange by default, but hybrid exchange does not make certificate authentication post-quantum. Generated identity material uses restrictive permissions and durable storage. Self-signed certificates require explicit pinning or managed trust; BYOC PKCS#12 compatibility is retained. Automatic renewal must not weaken trust. HTTP mode is only acceptable behind a trusted TLS-terminating proxy or for loopback-only local development. Git/SSH, Docker-to-registry traffic, and proxy-terminated connections are separate trust boundaries and are not claimed to satisfy this TLS policy. OIDC issuer, audience, signatures, expiry, and protocol-state validation remain required independently of transport encryption.
 
-**Dependencies:** ADR-010, REQ-021, SEC-005, SEC-014
+**Dependencies:** ADR-010, ADR-011, REQ-021, SEC-005, SEC-014, SEC-017
 
-**Verification expectation:** Tests verify safe first-start key generation and persistence, BYOC precedence, restrictive permissions on generated key and password files both at creation and when reused, including recovery when the keystore is missing but the password file remains. They also verify rejection of unpinned/mismatched/expired/hostname-mismatched certificates and successful use of a valid configured pin. Documentation explains hostname configuration, key protection, trust, and certificate rotation.
+**Verification expectation:** Tests use actual TLS handshakes to assert TLS versions, negotiated named groups with hybrid-capable and classical-only peers, certificate-chain and hostname validation, failed-handshake non-fallback, fingerprint pinning, and native HTTPS client/server behavior. Documentation states the conventional-authentication limitation and each excluded trust boundary.
+
+### Hybrid TLS key exchange is preferred without claiming post-quantum authentication
+
+**ID: SEC-017**
+
+For Dirigent-owned TLS 1.3 client connections, use the standard JDK 27 JSSE hybrid group `X25519MLKEM768` as the preferred key exchange when supported by both peers. Conventional X.509 server authentication and normal trust validation remain mandatory. Classical TLS 1.3 key exchange may be used for incompatible peers only after a normal verified handshake; a failed hybrid-capable handshake is not retried with weaker or permissive settings.
+
+**Rationale:** JDK 27 delivers a standard TLS 1.3 implementation of the hybrid group without an application-defined cryptographic protocol, while keeping peer identity validation intact.
+
+**Constraints:** The hybrid group is key establishment only and does not provide post-quantum certificate authentication. Other HTTPS APIs and peers outside the standard group interoperability set must be verified rather than assumed. Do not pin only the hybrid group because verified classical peers are permitted.
+
+**Dependencies:** REQ-021, SEC-014, SEC-016, ADR-011, QUA-013
+
+**Verification expectation:** A real handshake test observes `X25519MLKEM768` with compatible peers and a verified classical group with a peer that supports only classical TLS; it also asserts conventional certificate validation and no retry after handshake failure.

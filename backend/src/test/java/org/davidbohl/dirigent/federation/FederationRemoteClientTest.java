@@ -97,6 +97,8 @@ class FederationRemoteClientTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> client.forward(instance, HttpMethod.GET, "/api/v1/auth/tokens", null, null));
+        assertThrows(IllegalArgumentException.class,
+            () -> client.forward(instance, HttpMethod.GET, "/api/v1/deployment-updates", null, null));
     }
 
         @Test

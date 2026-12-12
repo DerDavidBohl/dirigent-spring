@@ -4,29 +4,29 @@
 
 **ID: QUA-001**
 
-The system should behave predictably when handling deployment lifecycle actions, registry checks, and configuration refreshes so operators can rely on the dashboard and backend as the source of operational truth.
+The system behaves predictably when handling deployment lifecycle actions, private-registry pulls, and configuration refreshes so operators can rely on the dashboard and backend as the source of operational truth.
 
 **Rationale:** Deployment automation depends on correctness and predictable handling; unclear or flaky behavior undermines self-hosted operations.
 
-**Constraints:** Reliability is constrained by Docker, host configuration, repositories, and registries. Registry login failures are caught and logged as warnings, and registry digest lookup failures are logged and skipped. A nonzero Compose `up` result marks a deployment failed; a nonzero Compose `down` result is not checked and is followed by a `STOPPED` state. Update application does not inspect the returned Compose exit code before publishing its success event and cleaning up the update row.
+**Constraints:** Reliability is constrained by Docker, host configuration, repositories, and registries. A nonzero Compose `up` result marks a deployment failed; stop and reconciliation behavior is defined by REQ-002 and REQ-007. Image-update discovery and application are removed in 4.0 and are not part of this quality goal.
 
-**Dependencies:** REQ-001, REQ-002, ADR-001
+**Dependencies:** REQ-001, REQ-002, REQ-006, ADR-001
 
-**Verification expectation:** Existing tests cover registry authentication/properties, registry-client behavior, image-reference parsing, and a basic process invocation. They do not cover the full deployment lifecycle, stop nonzero outcomes, configuration fallback, or update-apply exit-code handling.
+**Verification expectation:** Tests cover deployment process invocation, private-registry authentication for deployment pulls, reconciliation triggers, and failures without relying on a public registry or local Docker daemon.
 
 ### Secret and registry handling must minimize accidental exposure
 
 **ID: QUA-002**
 
-Secret-list API responses omit stored values, and registry login supplies the password through stdin. Other paths currently expose sensitive data risks: process commands and output are logged, authenticated Git URLs may appear in command logs, and invalid secret-key configuration is included in an exception message.
+Secret-list API responses omit stored values and expose only non-secret value status. Registry login supplies the password through stdin. Secret-key material, plaintext values, and ciphertext contents must not be written to logs, API responses, or operator-facing errors.
 
 **Rationale:** Secret exposure would undermine the trust model for a deployment orchestration tool and compromise the infrastructure it manages.
 
-**Constraints:** Complete prevention depends on secure host practices and runtime configuration; the project can only define the intended handling boundaries.
+**Constraints:** Complete prevention depends on secure host practices and runtime configuration; the project defines intended handling boundaries and verifies application-controlled paths. Legacy 3.x ciphertext is unauthenticated and migration success cannot prove it was unchanged.
 
-**Dependencies:** REQ-003, SEC-001, SEC-002
+**Dependencies:** REQ-003, REQ-010, SEC-001, SEC-002, QUA-013
 
-**Verification expectation:** Secret-list responses currently return null values. No tests verify end-to-end diagnostic redaction or cryptographic properties.
+**Verification expectation:** Tests verify redacted secret-list responses, stored/missing status, and that key material and plaintext do not appear in migration logs or errors. Cryptographic acceptance tests are specified in QUA-013.
 
 ### Optional integrations must not become hidden prerequisites
 
@@ -46,15 +46,15 @@ Failure or absence of a Gotify destination does not prevent deployment lifecycle
 
 **ID: QUA-004**
 
-The backend suite covers process invocation, registry authentication/properties/client behavior, image-reference parsing, update parsing, local-account and machine-token services, authorization-filter/method-security behavior, webhook-signature verification, and a minimal update-service scenario. Dedicated tests are not present for secret encryption/lifecycle, deployment configuration validation, the Gitea webhook controller contract, deployment start/stop/reconciliation, or general API controller contracts. Frontend services, guard, routing, theme handling, and pages are covered by test-first Vitest tests (COD-010).
+The backend suite covers process invocation, registry authentication/properties/client behavior, local-account and machine-token services, authorization-filter/method-security behavior, webhook contracts, deployment lifecycle and reconciliation, secret lifecycle and migration, startup backup/recovery, system-information and federation contracts, and token-permission migration. Image-update discovery/application coverage is retired with the feature. Frontend services, guard, routing, theme handling, dashboard, Instances view, secrets, and operator interactions are covered by test-first Vitest tests (COD-010).
 
 **Rationale:** Independent reconstruction and change review require evidence that behavior works across component boundaries, not only that individual utilities compile.
 
-**Constraints:** Backend tests in the required `make test` suite must not depend on public registries or a locally running Docker daemon; integration tests that need external services must manage their own fixtures or remain outside the default gate. Spring-context tests should use only the application configuration needed for the behavior under test. Frontend production build is available. Pull requests and image builds must pass the repository's `make test` suite for the exact ref being built. The manual release workflow must pass the same suite before changing versions or creating a release tag, and image publication must wait for the applicable test gate. No numerical availability, latency, or recovery promise is defined.
+**Constraints:** Backend tests in the required `make test` suite must not depend on public registries or a locally running Docker daemon; integration tests that need external services must manage their own fixtures or remain outside the default gate. Spring-context tests should use only the application configuration needed for the behavior under test. Pull requests and image-build workflows run `make test` for the exact ref being built. The manual release workflow passes the same suite before version changes or tagging. No numerical availability, latency, or recovery promise is defined.
 
-**Dependencies:** QUA-001, QUA-002, QUA-003, COD-002, SEC-006
+**Dependencies:** QUA-001, QUA-002, QUA-003, COD-002, SEC-006, QUA-013
 
-**Verification expectation:** Pull-request and image-build workflows run `make test` against the same resolved ref that is built; the image job depends on successful tests. The manual publish job runs `make test` before committing version changes or creating a tag. The default suite passes without public registry access or a local Docker daemon. Existing test-coverage gaps listed above remain explicit limitations.
+**Verification expectation:** Pull-request and image-build workflows run `make test` against the same resolved ref that is built; the image job depends on successful tests. The manual publish job runs `make test` before committing version changes or creating a tag. The default suite passes without public registry access or a local Docker daemon.
 
 ### Authentication and authorization behavior is covered by focused tests
 
@@ -88,15 +88,15 @@ README setup, configuration, security, and usage guidance must describe capabili
 
 **ID: QUA-009**
 
-Federation requests must have finite network timeouts and report each configured instance independently so a slow or failed remote does not block the local dashboard or other instances. Status reads must tolerate a cold first connection (TLS handshake, idle remote) by retrying once before an instance is reported offline. Long-running remote commands (such as applying an image update) must be allowed to complete within a longer bounded timeout so that a successful remote operation is not reported as a failure. Remote write operations and secret forwarding must be tested against the explicit federation allowlist.
+Federation requests have finite network timeouts and report each configured instance independently so a slow or failed remote does not block the local dashboard or other instances. Status reads tolerate a cold first connection by retrying once before an instance is reported offline. Remote deployment lifecycle and secret operations use bounded timeouts. Remote writes and secret forwarding are tested against the explicit 4.0 federation allowlist.
 
 **Rationale:** A central view is useful only if failures at one site do not degrade visibility into all other sites.
 
-**Constraints:** No numeric latency or availability target is defined. Tests must use mocked remote responses and must not require network access to real Dirigent instances.
+**Constraints:** No numeric latency or availability target is defined. Tests use local/mocked remote responses; no real federation service is required. Image-update operations are not supported.
 
-**Dependencies:** ADR-009, REQ-019, SEC-014
+**Dependencies:** ADR-009, REQ-019, REQ-020, SEC-014
 
-**Verification expectation:** Focused backend tests cover successful remote aggregation, HTTP and timeout failures, malformed responses, allowed and rejected methods/paths (including method/path combinations), credentials sent only to the configured origin, redirects not followed, secret bodies excluded from audit/error output, and a successful result from other instances alongside a failed instance. At least one bounded-timeout test exercises an actual local HTTP exchange rather than only inspecting request configuration. Controller tests establish authenticated administrator access to federation operations. Frontend tests cover selected-instance reads and writes, pending/error states, clear stale data on target changes, and prevent open or stale actions from targeting a different selected instance.
+**Verification expectation:** Focused backend tests cover successful aggregation, HTTP and timeout failures, malformed responses, allowed/rejected method-path pairs, origin-bound credentials, redirects not followed, secret bodies excluded from audit/error output, and successful results alongside a failed instance. At least one bounded-timeout test uses an actual local HTTP exchange. Frontend tests cover selected-instance reads/writes, pending/error states, stale-data invalidation, and target safety.
 
 ### Native TLS trust fails closed
 
@@ -165,3 +165,17 @@ At the default level the application log shows only what an operator needs to ac
 **Dependencies:** QUA-001, SEC-006, COD-007
 
 **Verification expectation:** A scheduled cycle with no changes produces no more than one INFO line; a changed or failed deployment produces INFO or WARN lines naming the deployment; the start of every deployment run that executes Compose logs one INFO line naming the deployment and whether it was forced or triggered by an update; command output is absent at default and debug levels unless the command failed.
+
+### Upgrade, secret, and transport changes have end-to-end evidence
+
+**ID: QUA-013**
+
+The 4.0 verification suite covers representative 3.x database data and proves backup-before-mutation, token permission preservation, obsolete update-data cleanup, secret migration, missing-key failure, explicit migration without values, detected failure restoration, crash recovery, retry, and post-migration startup gating. It verifies missing-secret status and all deployment start paths, including unaffected reconciliation work and later resumption. It also exercises actual TLS client/server handshakes for hybrid and classical peers, certificate-chain and hostname validation, failed-handshake non-fallback, and the federation authorization boundary.
+
+**Rationale:** These changes alter persistent data, privileged operations, and network trust; configuration assertions or compilation alone cannot establish safe upgrade behavior.
+
+**Constraints:** Tests are deterministic and local; they do not depend on public registries, external federation instances, or Internet services. Actual TLS negotiation must be observed using the same JDK/provider version shipped at runtime. Tests must demonstrate that migration does not start, stop, or restart deployments or containers.
+
+**Dependencies:** REQ-024, REQ-025, REQ-026, SEC-001, SEC-014, SEC-016, SEC-017, ADR-011
+
+**Verification expectation:** Focused backend and frontend tests plus the repository's full `make test` gate pass. Test reports retain evidence of negotiated protocol/group and injected recovery outcomes; skipped external interoperability checks are reported separately.

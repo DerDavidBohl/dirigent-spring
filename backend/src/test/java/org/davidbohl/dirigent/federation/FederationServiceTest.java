@@ -17,6 +17,8 @@ import org.davidbohl.dirigent.deployments.state.DeploymentStatePersistingService
 import org.davidbohl.dirigent.deployments.state.entity.DeploymentStateEntity;
 import org.davidbohl.dirigent.system.SystemInformation;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.info.BuildProperties;
 
 class FederationServiceTest {
 
@@ -34,7 +36,7 @@ class FederationServiceTest {
         properties.setInstances(List.of(remote, unreachable));
 
         FederationRemoteClient client = mock(FederationRemoteClient.class);
-        when(client.getSystemInformation(remote)).thenReturn(new SystemInformation("Office", ""));
+        when(client.getSystemInformation(remote)).thenReturn(new SystemInformation("Office", "", "3.1.2"));
         when(client.getDeployments(remote)).thenReturn(List.of(new DeploymentDto("api", "repo", 0,
                 DeploymentStateEntity.State.RUNNING, "healthy")));
         when(client.getSystemInformation(unreachable)).thenThrow(new java.io.IOException("private detail"));
@@ -45,14 +47,17 @@ class FederationServiceTest {
         DeploymentStatePersistingService states = mock(DeploymentStatePersistingService.class);
         when(states.getDeploymentStates()).thenReturn(List.of());
 
-        List<FederatedInstance> result = new FederationService(properties, client, configuration, states, "Local")
+        List<FederatedInstance> result = new FederationService(properties, client, configuration, states,
+                buildProperties("4.0.0-SNAPSHOT"), "Local")
                 .getInstances();
 
         assertEquals(3, result.size());
         assertEquals("local", result.get(0).id());
+        assertEquals("4.0.0-SNAPSHOT", result.get(0).version());
         assertEquals("UNKNOWN", result.get(0).deployments().get(0).state());
         assertTrue(result.get(1).available());
         assertEquals("Office", result.get(1).instanceName());
+        assertEquals("3.1.2", result.get(1).version());
         assertEquals("api", result.get(1).deployments().get(0).name());
         assertFalse(result.get(2).available());
         assertEquals("Unable to reach this instance: unexpected error.", result.get(2).error());
@@ -67,10 +72,10 @@ class FederationServiceTest {
                 properties.setInstances(List.of(malformed, timedOut, healthy));
 
                 FederationRemoteClient client = mock(FederationRemoteClient.class);
-                when(client.getSystemInformation(malformed)).thenReturn(new SystemInformation("Malformed", ""));
+                when(client.getSystemInformation(malformed)).thenReturn(new SystemInformation("Malformed", "", "3.1.2"));
                 when(client.getDeployments(malformed)).thenThrow(new java.io.IOException("invalid JSON"));
                 when(client.getSystemInformation(timedOut)).thenThrow(new HttpTimeoutException("timed out"));
-                when(client.getSystemInformation(healthy)).thenReturn(new SystemInformation("Healthy", ""));
+                when(client.getSystemInformation(healthy)).thenReturn(new SystemInformation("Healthy", "", "3.1.2"));
                 when(client.getDeployments(healthy)).thenReturn(List.of(new DeploymentDto("api", "repo", 0,
                                 DeploymentStateEntity.State.RUNNING, "healthy")));
 
@@ -79,7 +84,8 @@ class FederationServiceTest {
                 DeploymentStatePersistingService states = mock(DeploymentStatePersistingService.class);
                 when(states.getDeploymentStates()).thenReturn(List.of());
 
-                List<FederatedInstance> result = new FederationService(properties, client, configuration, states, "Local")
+                List<FederatedInstance> result = new FederationService(properties, client, configuration, states,
+                                buildProperties("4.0.0"), "Local")
                                 .getInstances();
 
                 assertEquals("local", result.get(0).id());
@@ -121,11 +127,20 @@ class FederationServiceTest {
         duplicate.setId("same");
         properties.setInstances(List.of(first, duplicate));
         FederationService service = new FederationService(properties, mock(FederationRemoteClient.class),
-                mock(CachedDeploymentsConfigurationProvider.class), mock(DeploymentStatePersistingService.class), "Local");
+                mock(CachedDeploymentsConfigurationProvider.class), mock(DeploymentStatePersistingService.class),
+                buildProperties("4.0.0"), "Local");
 
         org.junit.jupiter.api.Assertions.assertThrows(FederationService.UnknownFederatedInstanceException.class,
                 () -> service.getRemote("same"));
         org.junit.jupiter.api.Assertions.assertThrows(FederationService.UnknownFederatedInstanceException.class,
                 () -> service.getRemote("../other"));
     }
+
+        private ObjectProvider<BuildProperties> buildProperties(String version) {
+                BuildProperties build = mock(BuildProperties.class);
+                when(build.getVersion()).thenReturn(version);
+                ObjectProvider<BuildProperties> provider = mock(ObjectProvider.class);
+                when(provider.getIfAvailable()).thenReturn(build);
+                return provider;
+        }
 }

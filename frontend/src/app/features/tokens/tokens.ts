@@ -11,8 +11,6 @@ const PERMISSIONS = [
   {value: 'deployments:write', label: 'Start and stop deployments'},
   {value: 'secrets:read', label: 'Read secret metadata'},
   {value: 'secrets:write', label: 'Manage secrets'},
-  {value: 'updates:read', label: 'Read image updates'},
-  {value: 'updates:write', label: 'Run image updates'},
   {value: 'system:read', label: 'Read system information'},
   {value: 'webhooks:trigger', label: 'Trigger repository webhooks'}
 ];

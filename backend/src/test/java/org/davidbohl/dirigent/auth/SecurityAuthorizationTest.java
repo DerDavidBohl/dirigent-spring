@@ -81,7 +81,7 @@ class SecurityAuthorizationTest {
     @Test
     void federationRequiresAuthenticatedAdministrator() throws Exception {
         when(federationService.getInstances()).thenReturn(List.of(
-                new FederatedInstance("local", "Local", true, List.of(), "")));
+                new FederatedInstance("local", "Local", "4.0.0-SNAPSHOT", true, List.of(), "")));
 
         mockMvc.perform(get("/api/v1/federation/instances"))
                 .andExpect(status().isUnauthorized());

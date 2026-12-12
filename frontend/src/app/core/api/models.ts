@@ -5,23 +5,25 @@ export interface DeploymentState {
   source: string;
 }
 
-export interface DeploymentUpdate {
-  deploymentName: string;
-  service: string;
-  image: string;
-  isRunning: boolean;
-}
-
 export interface Secret {
   key: string | null;
   value: string | null;
   environmentVariable: string;
   deployments: string[];
+  valueStatus?: 'STORED' | 'MISSING';
 }
 
 export interface SystemInformation {
   instanceName: string;
   gitUrl: string;
+  version: string;
+}
+
+export interface UpgradeStatus {
+  backupPresent: boolean;
+  backupPath: string;
+  secretVerificationRequired: boolean;
+  secretVerificationAcknowledged: boolean;
 }
 
 export interface FederatedDeployment {
@@ -33,6 +35,7 @@ export interface FederatedDeployment {
 export interface FederatedInstance {
   id: string;
   instanceName: string;
+  version: string;
   available: boolean;
   deployments: FederatedDeployment[];
   error: string;

@@ -18,15 +18,15 @@ The backend and frontend should express a shared operational contract: backend s
 
 **ID: COD-002**
 
-Operational flows use Spring application events and asynchronous listeners for deployment commands and update operations. The backend test suite includes focused coverage for process execution, registry and update parsing/authentication, local-account and machine-token services, method-level authorization, and webhook signature verification. Deployment lifecycle, secret lifecycle, the signed-webhook controller contract, and frontend component workflows still lack dedicated tests.
+Deployment lifecycle and reconciliation use Spring application events and asynchronous listeners. The backend test suite includes focused coverage for process execution, registry authentication, account and machine-token services, authorization, webhook contracts, secret lifecycle, upgrade migrations, backup recovery, and deployment start/stop/reconciliation. Image-update operations and their event flow are not part of the 4.0 application.
 
-**Rationale:** Operational correctness depends on clear sequencing and predictable behavior in a system that interacts with Docker and external registries.
+**Rationale:** Operational correctness depends on clear sequencing and predictable behavior in a system that interacts with Docker and external repositories.
 
-**Constraints:** API command handlers generally publish work and return before completion. There is no operation ID or shared async result abstraction. Database schema changes rely on ORM update behavior; no explicit migration framework is established in the current project context.
+**Constraints:** API command handlers generally publish work and return before completion. Database upgrade work must finish before web serving or deployment synchronization. The 4.0 schema and data upgrade must not use implicit ORM schema mutation as a substitute for the specified backup/recovery migration gate.
 
-**Dependencies:** QUA-001, QUA-004, ADR-003
+**Dependencies:** QUA-001, QUA-004, QUA-013, ADR-003, ADR-005
 
-**Verification expectation:** Review the focused backend tests under `backend/src/test` when changing their covered behavior. Changes to the untested deployment, secret, webhook-controller, or frontend workflows need new focused tests before a claim of behavioral coverage is made.
+**Verification expectation:** Review the focused backend tests under `backend/src/test` when changing covered behavior. Changes to lifecycle, secret, migration, or frontend workflows include focused behavior tests.
 
 ### Code comments trace non-obvious behavior to normative records
 
@@ -46,15 +46,15 @@ Where a non-obvious implementation decision directly realizes or constrains a no
 
 **ID: COD-004**
 
-Request-body deserialization and field validation currently use Spring/Jackson defaults; explicit bean-validation rules are not established. Only deployment-not-found has a controller-local `ProblemDetail` response; other errors use their controller/framework behavior. API v1 command methods generally acknowledge before asynchronous work completes. Persistence uses SQLite/JPA schema update behavior, not explicit versioned migrations.
+Request-body deserialization and field validation use Spring/Jackson defaults unless a contract requires explicit validation. API v1 command methods may acknowledge before asynchronous work completes. The 4.0 startup upgrade is an explicit, versioned data migration protected by a retained pre-migration backup; ORM schema mutation cannot bypass that gate.
 
 **Rationale:** Boundary validation, explicit concurrency behavior, and upgrade guidance make independently maintained implementations predictable and operable.
 
-**Constraints:** The published API routes/DTOs are the current external contract, but response error formats and exact invalid-input behavior are not uniform. Operator configuration names/defaults are documented in project deployment material; implementation property spelling and defaults remain authoritative for actual runtime behavior.
+**Constraints:** Published API routes/DTOs are the external contract; error formatting and invalid-input behavior may remain endpoint-specific where no shared contract is documented. Operator configuration names/defaults are documented in project deployment material; implementation property spelling/defaults remain authoritative for runtime behavior.
 
-**Dependencies:** ADR-001, ADR-002, ADR-005, ADR-006, QUA-004
+**Dependencies:** ADR-001, ADR-002, ADR-005, ADR-006, QUA-004, QUA-013
 
-**Verification expectation:** Current controller contract and error behavior are partly covered by code inspection only; there are no dedicated controller contract tests, migration tests, or concurrency tests for orchestration.
+**Verification expectation:** Contract tests cover declared API behavior; migration tests prove backup-before-mutation, ordering, and recovery rather than relying on ORM schema update assertions.
 
 ### Angular frontend styling uses only Tailwind CSS
 
@@ -78,7 +78,7 @@ The frontend uses standalone components and a route table in which every feature
 
 **Rationale:** Small per-route chunks keep the initial load light, and automated rules keep the structure and styling conventions enforced rather than aspirational.
 
-**Constraints:** The route structure is `/login`, `/` (dashboard), `/deployments`, `/updates`, `/secrets`, and `/settings/tokens`. Unknown paths redirect to the dashboard.
+**Constraints:** The route structure is `/login`, `/` (dashboard), `/deployments`, `/instances`, `/secrets`, and `/settings/tokens`. There is no Updates feature route.
 
 **Dependencies:** ADR-002, COD-001, COD-005, UX-007, QUA-004
 

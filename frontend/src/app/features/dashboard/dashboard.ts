@@ -1,7 +1,6 @@
-import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {DeploymentsApi} from '../../core/api/deployments-api';
-import {UpdatesApi} from '../../core/api/updates-api';
 import {SystemApi} from '../../core/api/system-api';
 import {polledResource} from '../../core/polled-resource';
 import {DEPLOYMENT_STATES} from '../../core/state-tone';
@@ -50,56 +49,52 @@ import {FederationTarget} from '../../core/federation/federation-target';
         }
       </section>
 
-      <section aria-labelledby="updates-heading" class="rounded-lg bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="updates-heading" class="text-lg font-semibold">Pending updates</h2>
-          <button type="button" class="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
-                  [disabled]="checking()" (click)="checkForUpdates()">
-            {{ checking() ? 'Checking…' : 'Check for updates' }}
-          </button>
-        </div>
-        <app-status-line [loading]="updates.loading()" [error]="updates.error()" [lastUpdated]="updates.lastUpdated()" />
-        @if (checkError()) {
-          <p role="alert" class="mt-2 text-sm text-alert-700 dark:text-alert-300">The update check could not be started.</p>
-        }
-        @if ((updates.data() ?? []).length === 0) {
-          <p class="mt-2 text-sm text-slate-600 dark:text-slate-300" data-testid="no-updates">No pending updates.</p>
-        } @else {
-          <ul class="mt-2 divide-y divide-slate-200 dark:divide-slate-700">
-            @for (update of updates.data(); track update.deploymentName + update.service) {
-              <li class="py-2 text-sm" data-testid="update-item">
-                <span class="font-medium">{{ update.deploymentName }}</span> / {{ update.service }}
-                <span class="block break-all text-slate-600 dark:text-slate-300">{{ update.image }}</span>
-              </li>
-            }
-          </ul>
-        }
-      </section>
     </div>
 
     <section aria-labelledby="system-heading" class="mt-6 rounded-lg bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
       <h2 id="system-heading" class="text-lg font-semibold">System</h2>
-      @if (system.data(); as info) {
-        <dl class="mt-2 grid gap-1 text-sm sm:grid-cols-[max-content_1fr] sm:gap-x-4">
+      <dl class="mt-2 grid gap-1 text-sm sm:grid-cols-[max-content_1fr] sm:gap-x-4">
+        <dt class="font-medium">Version</dt>
+        <dd data-testid="instance-version">{{ system.error() ? 'Unavailable' : (system.data()?.version || 'Unknown') }}</dd>
+        @if (system.data(); as info) {
           <dt class="font-medium">Instance</dt>
           <dd data-testid="instance-name">{{ info.instanceName }}</dd>
           <dt class="font-medium">Git source</dt>
           <dd class="break-all" data-testid="git-url"><a href="{{ info.gitUrl }}" target="_blank" rel="noopener noreferrer">{{ info.gitUrl }}</a></dd>
-        </dl>
+        }
+      </dl>
+      @if (upgradeStatus.data(); as upgrade) {
+        @if (upgrade.backupPresent) {
+          <div class="mt-3 rounded-md border border-amber-300 p-3 text-sm text-amber-900 dark:border-amber-700 dark:text-amber-200" data-testid="upgrade-backup-hint">
+            <p class="font-medium">Pre-upgrade database backup retained</p>
+            <p class="mt-1">Locate and remove it only after rollback is no longer needed. Backup: <code>{{ upgrade.backupPath }}</code>. Retain the matching 3.x key for rollback; backups are sensitive.</p>
+          </div>
+        }
+        @if (upgrade.secretVerificationRequired) {
+          <div class="mt-3 rounded-md border border-amber-300 p-3 text-sm text-amber-900 dark:border-amber-700 dark:text-amber-200" data-testid="upgrade-secret-hint">
+            <p class="font-medium">Verify migrated secret values</p>
+            <p class="mt-1">Check affected services and replace incorrect values. Acknowledging this reminder does not prove correctness.</p>
+            <button type="button" class="mt-2 rounded-md border px-3 py-1 text-sm" (click)="acknowledgeUpgradeHint()">Acknowledge verification reminder</button>
+          </div>
+        }
       }
-      <app-status-line [loading]="system.loading()" [error]="system.error()" [lastUpdated]="system.lastUpdated()" />
+      <app-status-line
+        [loading]="system.loading()"
+        [error]="system.error()"
+        [lastUpdated]="system.lastUpdated()"
+        class="mt-4"
+      />
     </section>
-  `
+  `,
 })
 export class Dashboard {
-  private readonly updatesApi = inject(UpdatesApi);
   private readonly deploymentsApi = inject(DeploymentsApi);
   private readonly systemApi = inject(SystemApi);
   private readonly target = inject(FederationTarget);
 
   protected readonly deployments = polledResource(() => this.deploymentsApi.list(), 2000, this.target.selectionChanges);
-  protected readonly updates = polledResource(() => this.updatesApi.list(), 2000, this.target.selectionChanges);
   protected readonly system = polledResource(() => this.systemApi.info(), 60_000, this.target.selectionChanges);
+  protected readonly upgradeStatus = polledResource(() => this.systemApi.upgradeStatus(), 60_000, this.target.selectionChanges);
 
   protected readonly tiles = computed(() => {
     const list = this.deployments.data() ?? [];
@@ -107,21 +102,7 @@ export class Dashboard {
   });
   protected readonly failed = computed(() => (this.deployments.data() ?? []).filter(d => d.state === 'FAILED'));
 
-  protected readonly checking = signal(false);
-  protected readonly checkError = signal(false);
-
-  protected checkForUpdates(): void {
-    this.checking.set(true);
-    this.checkError.set(false);
-    this.updatesApi.check().subscribe({
-      next: () => {
-        this.checking.set(false);
-        this.updates.refresh();
-      },
-      error: () => {
-        this.checking.set(false);
-        this.checkError.set(true);
-      }
-    });
+  acknowledgeUpgradeHint() {
+    this.systemApi.acknowledgeSecretVerification().subscribe(() => this.upgradeStatus.refresh());
   }
 }

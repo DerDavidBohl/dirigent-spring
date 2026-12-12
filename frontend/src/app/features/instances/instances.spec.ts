@@ -8,9 +8,10 @@ import {Instances} from './instances';
 describe('Instances', () => {
   const directory = {
     instances: signal([
-      {id: 'local', instanceName: 'Local', available: true, deployments: [], error: ''},
-      {id: 'office', instanceName: 'Office', available: true, deployments: [{name: 'api', state: 'RUNNING', message: 'ready'}], error: ''},
-      {id: 'garage', instanceName: 'garage', available: false, deployments: [], error: 'Unable to reach this instance.'}
+      {id: 'local', instanceName: 'Local', version: '4.0.0-SNAPSHOT', available: true, deployments: [], error: ''},
+      {id: 'office', instanceName: 'Office', version: '4.0.0', available: true, deployments: [{name: 'api', state: 'RUNNING', message: 'ready'}], error: ''},
+      {id: 'legacy', instanceName: 'Legacy', version: '', available: true, deployments: [], error: ''},
+      {id: 'garage', instanceName: 'garage', version: '3.1.2', available: false, deployments: [], error: 'Unable to reach this instance.'}
     ]),
     loading: signal(false),
     error: signal(false),
@@ -29,6 +30,10 @@ describe('Instances', () => {
     expect(fixture.nativeElement.textContent).not.toContain('api');
     expect(fixture.nativeElement.textContent).not.toContain('RUNNING');
     expect(fixture.nativeElement.textContent).toContain('Unable to reach this instance.');
+    expect(Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[data-testid=instance-version]'))
+      .map(item => item.textContent?.trim())).toEqual([
+        '4.0.0-SNAPSHOT', '4.0.0', 'Unknown', 'Unavailable'
+      ]);
   });
 
   it('opens the dashboard for the chosen instance', () => {

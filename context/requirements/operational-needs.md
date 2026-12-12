@@ -18,15 +18,15 @@ Dirigent manages Docker Compose deployments from a repository-backed deployment 
 
 **ID: REQ-021**
 
-The embedded server serves HTTPS by default. On first startup, Dirigent generates a self-signed certificate and private key, stores them persistently, and reuses them on subsequent starts; operators can instead configure their own PKCS#12 certificate and key. An advertised hostname can be configured so generated certificates identify the address operators use. Federation callers can trust a remote certificate through the JVM trust store or an explicitly configured SHA-256 certificate fingerprint.
+The embedded server serves HTTPS by default. On first startup, Dirigent generates a self-signed certificate and private key, stores them persistently with restrictive permissions, and reuses them on subsequent starts; operators can instead configure compatible key files or the existing PKCS#12 keystore. Generated certificates identify configured advertised hostnames and IP addresses, renew automatically before expiry, and can be immediately rotated by an operator through the server-side CLI. Federation callers validate the remote identity using the JVM trust store or an explicitly configured SHA-256 certificate fingerprint.
 
 **Rationale:** HTTPS protects browser sessions, machine tokens, and federated secret operations without requiring certificate-generation expertise or a reverse proxy.
 
-**Constraints:** Generated certificate and private key material must survive application restarts and be stored with restrictive filesystem permissions. The default self-signed certificate is not automatically trusted by browsers or remote clients; callers must explicitly trust its SHA-256 fingerprint or use the ordinary JVM trust store for a CA-issued certificate. BYOC configuration takes precedence over generated material. Operators may explicitly disable native TLS when a trusted reverse proxy provides TLS. A configured fingerprint is exact leaf-certificate trust and must not bypass hostname verification, certificate validity dates, or HTTPS-only URLs. Certificate renewal requires updating the pin when the leaf certificate changes. Generated self-signed certificates are rotated automatically before they expire, without operator action and without a restart; the new SHA-256 fingerprint is logged so operators can update pins. Operator-supplied certificates are never rotated automatically. Automatic rotation may be disabled by configuration. An operator with server access can also rotate the generated certificate immediately through a server-side CLI command that prints the new fingerprint, refuses when a BYOC keystore is configured, does not start HTTP serving, and is picked up by a running server.
+**Constraints:** Dirigent-owned external HTTPS connections require TLS 1.2 or newer and prefer TLS 1.3. Federation uses TLS 1.3 and prefers the standard hybrid `X25519MLKEM768` key-exchange group when both peers support it. Certificate-chain, validity, and hostname verification remain mandatory; pinning does not bypass these checks. Verified classical key exchange is allowed when hybrid is unavailable, but a failed handshake is never retried with weaker settings or disabled verification. Hybrid key exchange does not provide post-quantum certificate authentication. Automatically generated transport identity keys/certificates are backed up with application data and protected by restrictive permissions; operators supplying files retain responsibility for their secure storage, backup, and renewal. HTTP mode is only for a trusted TLS-terminating reverse proxy or loopback-only development. Git/SSH, Docker-to-registry traffic, and proxy-terminated connections are separately managed trust boundaries. Upgrade the runtime/build to JDK 27 and verify dependencies and deployment compatibility.
 
-**Dependencies:** ADR-009, ADR-010, SEC-005, SEC-014, SEC-016
+**Dependencies:** ADR-009, ADR-010, ADR-011, SEC-005, SEC-014, SEC-016, SEC-017
 
-**Verification expectation:** Tests verify first-start creation and persistent reuse, BYOC precedence, default HTTPS, explicit reverse-proxy HTTP mode, client trust limited to the configured certificate fingerprint, and enforced hostname and validity checks. Tests also verify that a generated certificate inside its renewal window is replaced (with the new fingerprint logged), one outside it is kept, BYOC is untouched, and the running server picks up the new certificate. CLI tests verify forced rotation regardless of remaining validity, fingerprint output, and BYOC refusal.
+**Verification expectation:** Tests exercise actual TLS handshakes, negotiated groups, certificate validation, authorization, generated identity persistence/renewal, and interoperability with compatible and classical-only peers. Documentation describes hybrid exchange, conventional authentication, peer compatibility, key recovery, and excluded connection boundaries.
 
 ### Operators can provision machine tokens without browser access
 
@@ -60,15 +60,15 @@ The system must expose a clear lifecycle for managed deployments, including star
 
 **ID: REQ-003**
 
-Sensitive values used by deployments, including secret-bearing environment variables, must be stored and managed in a way that avoids disclosure in plain view while supporting runtime injection into deployment containers.
+Sensitive values used by deployments, including secret-bearing environment variables, must be stored using authenticated encryption and supplied only to the deployment process that needs them. A secret may be explicitly marked missing when its legacy value cannot be migrated; an intentionally empty string is a stored value.
 
 **Rationale:** Infrastructure automation is exposed to credential and configuration risk; secret handling is central to safe self-hosted operation.
 
-**Constraints:** Secrets are persisted as encrypted values using a configured 16-character key and the platform's default transformation for `AES`; the implementation does not configure an explicit mode, nonce, or authentication tag. On update, a missing or JSON-null value is passed as null and leaves the previously encrypted value unchanged; an empty string is encrypted as a value. A secret is identified by its path/key string. Deployment associations are stored as names and are not checked against the current deployment configuration. Deletion removes the secret and associations. Setting `restartDeployments=true` requests starts for associated deployments. Values are decrypted when preparing the deployment process environment. The current implementation does not provide key rotation or re-encryption migration.
+**Constraints:** The encryption format is versioned AES-256-GCM with a fresh random nonce and 128-bit authentication tag. Each ciphertext is authenticated against the secret identifier as associated data. A random 256-bit storage key is generated automatically for fresh installations, stored with restrictive permissions in durable application storage, or supplied by the operator as a key file. Existing installations must never silently replace a missing key. Database backups and their matching keys are paired sensitive recovery assets. Null update values retain the existing value; empty strings remain valid stored values. Key rotation is an offline server-side operation and must not run deployment actions.
 
 **Dependencies:** SEC-001, SEC-002
 
-**Verification expectation:** Security review confirms secret values are protected at rest and only provided to the runtime process when needed.
+**Verification expectation:** Tests establish ciphertext format/version, fresh nonces, authenticated identifier binding, tamper rejection, null/empty/missing semantics, key-file handling, and offline rotation without deployment actions.
 
 ### Repository events can trigger the corresponding deployment
 
@@ -94,25 +94,25 @@ Operators can configure whether managed deployments are synchronized at applicat
 
 **Rationale:** Self-hosted operators need a way to reconcile deployment state after restart and at a cadence appropriate to their environment.
 
-**Constraints:** Startup synchronization is controlled by `dirigent.start.all.on.startup` (default true in the packaged properties). Recurring synchronization is controlled by `dirigent.deployments.schedule.enabled` and `dirigent.deployments.schedule.cron` (defaults true and every five minutes in packaged properties). These settings are separate from `startAllOnStartup` in the parsed YAML configuration, which is not the property used by the scheduler.
+**Constraints:** Startup synchronization is controlled by `dirigent.start.all.on.startup` (default true in the packaged properties). Recurring synchronization is controlled by `dirigent.deployments.schedule.enabled` and `dirigent.deployments.schedule.cron` (defaults true and every five minutes in packaged properties). These settings are separate from `startAllOnStartup` in the parsed YAML configuration, which is not the property used by the scheduler. During a 4.0 upgrade, automatic reconciliation cannot begin until backup, migration, and cleanup have completed successfully; upgrade/migration itself must never start, stop, or restart deployments or containers.
 
 **Dependencies:** ADR-001, ADR-004, QUA-001
 
 **Verification expectation:** Operators can enable or disable each trigger and observe reconciliation when it is enabled.
 
-### Image updates are discovered and applied as separate operator actions
+### Image-update discovery and application rules
 
 **ID: REQ-006**
 
-The system checks images used by running Compose services for available updates, presents discovered updates to the operator, and applies an update only after an explicit operator action for the selected service.
+Image-update discovery and application are removed in Dirigent 4.0. No update scanner, update state, update API, update UI, update-specific notification, federation route, setting, or permission remains. Git-triggered and scheduled deployment reconciliation, explicit deployment lifecycle operations, and private-registry authentication for deployment pulls remain supported.
 
-**Rationale:** Operators need visibility into newer images while retaining control over when running services are changed.
+**Rationale:** The 4.0 product no longer supports a separate image-update workflow; deployment changes remain driven by repository reconciliation and explicit lifecycle operations.
 
-**Constraints:** Discovery scans Compose-labeled containers including stopped containers, attempts to resolve an image reference, obtains a registry manifest digest, and compares that string with the local Docker image ID; no explicit platform selection is performed. Update application runs Compose `up --pull always --force-recreate` for the selected service. The command's returned exit code is not checked by the update service. Update rows are removed after either success or caught failure; caught failures are logged and an update-failed event is published for optional notification. There is no durable API result for completed update application, and failed updates are not shown in the update list after cleanup. Registry login failures are logged as warnings and processing continues; registry digest lookup failures are logged and skipped.
+**Constraints:** Existing deployments and containers are not removed as part of feature-data cleanup. Integrations using the removed image-update API must be changed or retired. Existing machine tokens lose only `updates:read` and `updates:write` during upgrade; token values, remaining permissions, expiry, and revocation state are preserved. Tokens left with no permissions remain valid but authorize no protected operation. New tokens cannot request removed permissions.
 
-**Dependencies:** REQ-001, REQ-002, SEC-002, UX-004, QUA-001
+**Dependencies:** REQ-001, REQ-015, REQ-024, SEC-002, SEC-008
 
-**Verification expectation:** Existing behavior can be checked by exercising container listing, registry lookup, row creation, selected-service Compose invocation, and update-row cleanup. Current tests primarily cover image-reference parsing and registry client/authentication behavior; they do not establish the full discovery/apply contract or operator-visible failure outcomes.
+**Verification expectation:** Tests verify removed routes and scopes are unavailable, update rows are removed without touching deployment definitions or containers, existing tokens retain all other metadata and permissions, and deployment reconciliation can still pull private images.
 
 ### Removed deployments are reconciled only after stop succeeds
 
@@ -146,14 +146,38 @@ For a release that changes an existing operator workflow or public integration c
 
 **ID: REQ-023**
 
-The README roadmap must distinguish planned work from achieved capabilities and must not list delivered capabilities as though they were still outstanding. Where a roadmap goal is partially implemented, its wording should make the remaining gap clear. Achieved capabilities include operator authentication and scoped machine tokens (REQ-014, REQ-015), multi-host federation (REQ-019, REQ-020), native HTTPS (REQ-021), image-update discovery and operator-triggered application (REQ-006), configured Gotify notifications (UX-004), and the automated test/release gate (QUA-004).
+The README roadmap must distinguish planned work from achieved capabilities and must not list delivered capabilities as though they were still outstanding. Achieved capabilities include operator authentication and scoped machine tokens (REQ-014, REQ-015), multi-host 4.0 federation and per-instance versions (REQ-019, REQ-020, REQ-026), native HTTPS and verified hybrid key exchange (REQ-021), configured deployment notifications (UX-004), and the automated test/release gate (QUA-004).
 
-The roadmap includes planned improvements to the certificate rotation experience and notifications. Their detailed behavioral scope remains to be specified before implementation, informed by SEC-016, UX-004, and QUA-003. Additional planned goals are to show more information about instances (including their version), make the affected instance clear in notifications, support additional notification destinations, and let operators disable unused features to reduce resource use. These goals are informed by UX-004, UX-009, and QUA-003; their detailed acceptance criteria and scope remain to be specified before implementation.
+The roadmap tracks remaining improvements to certificate rotation experience and notifications, support for additional notification destinations, reducing initial frontend bundle size, providing backup and restore support beyond the protected upgrade backup, and validating deployment configuration with safe recovery from invalid changes. Detailed scope must be specified before those features are implemented.
 
-It also tracks reducing the initial frontend bundle size, retaining clear outcomes for image update operations, providing backup and restore support, improving secret encryption and key rotation, and validating deployment configuration with safe recovery from invalid changes. These goals are informed by CLR-013, REQ-011, ADR-005, SEC-001, REQ-001, and CLR-004; detailed acceptance criteria remain to be specified before implementation.
+Image-update discovery/application, its API/UI/federation workflow, image-update notifications, and image-update permissions are removed capabilities, not roadmap goals.
 
 **Rationale:** Contributors and operators use the roadmap to understand project direction and should not be misled about existing capabilities or work that remains.
 
-**Dependencies:** QUA-006, SEC-016, UX-004, UX-009, QUA-003, CLR-013, REQ-011, ADR-005, SEC-001, REQ-001, CLR-004
+**Dependencies:** QUA-006, SEC-016, UX-004, UX-009, QUA-003, REQ-018, REQ-024, REQ-026, CLR-013
 
 **Verification expectation:** Roadmap entries are checked against the current supported behavior and relevant requirements before publication.
+
+### Upgrade migration is backed up and recoverable before mutation
+
+**ID: REQ-024**
+
+Before any 4.0 upgrade mutation, including schema changes, the service creates and retains a protected, consistent database backup. If backup creation fails, startup and all migration work stop before mutation. On first 4.0 startup, existing secrets migrate using the configured 3.x key and the new generated or operator-supplied key. Migration has exclusive access and completes before serving requests or scheduling reconciliation. By default, a missing legacy key or detected decryption failure stops startup with a clear error that names the one-time migration-without-values option; it does not delete secrets, create replacement values, serve requests, or start deployment synchronization. That option is limited to the one-time legacy migration and cannot bypass unrelated database errors. A detectable failure restores the pre-upgrade database before exit; after a crash during incomplete migration, the next startup restores that backup before serving or scheduling work. Restoration failure stops startup without overwriting the backup or exposing partial data. A completed migration is never automatically rolled back after normal operation resumes. Upgrade cleanup removes obsolete image-update records and removes only `updates:read` and `updates:write` from existing tokens, preserving token value, remaining permissions, expiry, and revocation status. Tokens with no remaining permissions use an explicit empty permission set and authorize no protected operation.
+
+**Rationale:** Operators need a safe retry and rollback source when a release changes encrypted data, machine-token scopes, and obsolete feature records.
+
+**Constraints:** The backup is sensitive, stays until an operator explicitly removes it, and is never deleted automatically. Each startup while it exists logs a warning and the selected instance dashboard shows persistent recovery guidance. Operators must retain the matching v3 secret key separately. Backups on the same volume do not protect against volume loss. Restoring the backup and old key may lose later database changes and does not undo deployment changes. Migration and cleanup must not start, stop, or restart deployments or containers. After initial migration, key rotation is an offline server-side operation while Dirigent is stopped; it backs up the database, re-encrypts and verifies values, and documents recovery using the matching database and key.
+
+**Dependencies:** REQ-003, REQ-005, REQ-018, SEC-001, ADR-005, ADR-011, UX-010
+
+**Verification expectation:** Failure-injection tests cover backup-before-write, backup failure, representative legacy data, token preservation including permissionless tokens, update-record cleanup, interruption, automatic restore, retry, rotation, completed-migration non-restoration, and no deployment process invocation during upgrade.
+
+### Missing legacy secret values block every applicable deployment start
+
+**ID: REQ-025**
+
+The one-time migration-without-values option may discard legacy values only when the old key is missing or legacy decryption fails. It preserves secret names, environment-variable names, and deployment associations, and marks each affected value missing. Missing values are visible through a non-secret `valueStatus` in the API and UI. A deployment associated with one or more missing values cannot be started manually, by webhook, by scheduled or startup reconciliation, or by any other start path; the response/state identifies the missing secret. Already-running containers are not stopped. Reconciliation skips each blocked deployment and continues unrelated work. Restoring the value, deleting the secret, or removing its association removes that block; the next applicable run may start the deployment without an explicit resume action.
+
+**Rationale:** Operators must not unknowingly start services with required credentials discarded during migration, while unaffected deployments remain operational.
+
+**Constraints:** The migration-without-values option applies only to the one-time 3.x migration, never to later 4.0 secrets even if it remains configured, and cannot bypass unrelated database or migration errors. Empty strings are stored values, not missing values. The option warns that old values will be unavailable in 4.0. A migrated stored-status value is not proof of legacy integrity because v3 ciphertext was unauthenticated. When a start is blocked, the outcome identifies the missing secret; already-running containers are not stopped.

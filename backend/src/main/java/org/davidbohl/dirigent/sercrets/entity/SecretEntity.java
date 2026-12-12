@@ -20,7 +20,7 @@ import java.util.List;
 public class SecretEntity {
     @Id
     private String key;
-    
+
     private String environmentVariable;
 
     private String encryptedValue;
@@ -29,4 +29,6 @@ public class SecretEntity {
     @Column(length = Integer.MAX_VALUE)
     private List<String> deployments;
 
+    @Column(name = "value_status")
+    private String valueStatus;
 }

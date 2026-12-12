@@ -30,12 +30,10 @@ public class FederationRemoteClient {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration COMMAND_TIMEOUT = Duration.ofMinutes(5);
     private static final Set<String> STATIC_READS = Set.of(
-            "GET /api/v1/system-information", "GET /api/v1/deployments",
-            "GET /api/v1/deployment-updates", "GET /api/v1/secrets");
+            "GET /api/v1/system-information", "GET /api/v1/deployments", "GET /api/v1/secrets");
     private static final Pattern DYNAMIC_OPERATION = Pattern.compile(
             "(?:POST /api/v1/deployments/(?:all/start|[^/]+/(?:start|stop))"
-                    + "|POST /api/v1/deployment-updates/(?:check|run)"
-                    + "|(?:PUT|DELETE) /api/v1/secrets/[^/]+)");
+                + "|(?:PUT|DELETE) /api/v1/secrets/[^/]+)");
 
     private final HttpClient defaultHttpClient;
     private final ConcurrentMap<String, HttpClient> pinnedHttpClients = new ConcurrentHashMap<>();
@@ -104,12 +102,7 @@ public class FederationRemoteClient {
                 .header("Authorization", bearerToken(instance))
                 .GET()
                 .build();
-        try {
-            return httpClientFor(instance).send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (IOException firstAttempt) {
-            // A cold first connection (TLS handshake) often fails transiently; retry once.
-            return httpClientFor(instance).send(request, HttpResponse.BodyHandlers.ofString());
-        }
+        return httpClientFor(instance).send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpClient httpClientFor(FederationProperties.RemoteInstance instance) {

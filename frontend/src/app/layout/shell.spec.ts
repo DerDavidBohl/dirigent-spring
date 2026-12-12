@@ -35,7 +35,7 @@ describe('Shell', () => {
   it('links every feature area and shows the signed-in identity', () => {
     const el: HTMLElement = render().nativeElement;
     const hrefs = Array.from(el.querySelectorAll('nav a')).map(a => a.getAttribute('href'));
-    expect(hrefs).toEqual(['/', '/instances', '/deployments', '/updates', '/secrets', '/settings/tokens']);
+    expect(hrefs).toEqual(['/', '/instances', '/deployments', '/secrets', '/settings/tokens']);
     expect(el.querySelector('[data-testid=username]')?.textContent).toContain('Ada Lovelace');
   });
 

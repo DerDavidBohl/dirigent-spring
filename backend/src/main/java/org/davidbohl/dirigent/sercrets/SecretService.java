@@ -5,13 +5,18 @@ import lombok.extern.slf4j.Slf4j;
 import org.davidbohl.dirigent.deployments.management.event.MultipleNamedDeploymentsStartRequestedEvent;
 import org.davidbohl.dirigent.sercrets.entity.SecretEntity;
 import org.davidbohl.dirigent.sercrets.model.SecretDto;
+import org.davidbohl.dirigent.sercrets.model.SecretValueStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.SecretKeySpec;
-import java.util.*;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 
@@ -19,50 +24,52 @@ import java.util.stream.Stream;
 @Slf4j
 public class SecretService {
 
-    private static final String ALGORITHM = "AES";
-
-    private final String encryptionKey;
+    private final SecretCipher cipher;
     private final SecretRepository secretRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
 
-    public SecretService(@Value("${dirigent.secrets.encryption.key}") String encryptionKey, SecretRepository secretRepository, ApplicationEventPublisher applicationEventPublisher) {
-        this.applicationEventPublisher = applicationEventPublisher;
-
-        if (encryptionKey == null || encryptionKey.length() != 16) {
-            throw new IllegalArgumentException("SECRET_ENCRYPTION_KEY must have a length of 16 characters!<" + encryptionKey + ">");
-        }
-
-        this.encryptionKey = encryptionKey;
+    public SecretService(@Value("${dirigent.secrets.storage-key-file:data/secrets.key}") String keyFile, SecretRepository secretRepository, ApplicationEventPublisher applicationEventPublisher) throws Exception {
         this.secretRepository = secretRepository;
+        this.applicationEventPublisher = applicationEventPublisher;
+        byte[] key = SecretStorageKeyFile.loadOrCreate(Path.of(keyFile).toAbsolutePath().normalize());
+        this.cipher = new SecretCipher(key);
     }
 
     public void saveSecret(String key, String environmentVariable, String value, List<String> deployments, boolean restartDeployments) {
         try {
 
-            SecretEntity secret = secretRepository.findById(key).orElseGet(() -> new SecretEntity(key, environmentVariable, value, deployments));
+            SecretEntity secret = secretRepository.findById(key).orElseGet(() -> {
+                SecretEntity created = new SecretEntity();
+                created.setKey(key);
+                return created;
+            });
 
-            List<String> oldDeployments = new ArrayList<>(secret.getDeployments());
-
+            List<String> oldDeployments = new ArrayList<>(secret.getDeployments() == null ? List.of() : secret.getDeployments());
             secret.setDeployments(deployments);
             secret.setEnvironmentVariable(environmentVariable);
 
-            if(value != null )
-                secret.setEncryptedValue(encrypt(value));
+            if (value == null) {
+                secret.setEncryptedValue(null);
+                secret.setValueStatus(SecretValueStatus.MISSING.name());
+            } else {
+                secret.setEncryptedValue(cipher.encrypt(key, value));
+                secret.setValueStatus(SecretValueStatus.STORED.name());
+            }
 
             secretRepository.save(secret);
 
-            log.info("Saved Secret <{}>", key);
+            log.info("Saved secret {}", key);
 
-            if(restartDeployments) {
+            if (restartDeployments) {
 
-                List<String> deploymentsToRestart = new HashSet<String>(
+                List<String> deploymentsToRestart = new HashSet<>(
                     Stream.concat(oldDeployments.stream(), deployments.stream()).toList()).stream().toList();
 
-                applicationEventPublisher.publishEvent(new MultipleNamedDeploymentsStartRequestedEvent(this, deploymentsToRestart, true));
+                applicationEventPublisher.publishEvent(
+                        new MultipleNamedDeploymentsStartRequestedEvent(this, deploymentsToRestart, true));
             }
-
         } catch (Exception e) {
-            throw new RuntimeException("Saving Secret failed", e);
+            throw new RuntimeException("Saving secret failed", e);
         }
     }
 
@@ -71,56 +78,62 @@ public class SecretService {
         Map<String, String> result = new HashMap<>();
 
         for (SecretEntity secret : secrets) {
+            if (isMissing(secret)) {
+                throw new IllegalStateException("Deployment '" + deployment
+                        + "' cannot start because secret '" + secret.getKey() + "' is missing");
+            }
             try {
-                result.put(secret.getEnvironmentVariable(), decrypt(secret.getEncryptedValue()));
-            } catch(Exception ex) {
-                log.error("Failed to decrypt secret <{}> for Env Var <{}> and Deployment <{}>.", secret.getKey(), secret.getEnvironmentVariable(), deployment);
+                result.put(secret.getEnvironmentVariable(), cipher.decrypt(secret.getKey(), secret.getEncryptedValue()));
+            } catch (Exception ex) {
+                log.error("Failed to decrypt secret {} for deployment {}", secret.getKey(), deployment);
                 throw new RuntimeException(ex);
             }
         }
-
         return result;
+    }
+
+    public boolean hasMissingSecrets(String deployment) {
+        return secretRepository.findAllByDeploymentsContaining(deployment).stream().anyMatch(this::isMissing);
+    }
+
+    public List<String> getMissingSecretNames(String deployment) {
+        return secretRepository.findAllByDeploymentsContaining(deployment).stream()
+                .filter(this::isMissing)
+                .map(SecretEntity::getKey)
+                .sorted()
+                .toList();
     }
 
     // QUA-002, UX-003: Standard secret listings omit stored values.
     public List<SecretDto> getAllSecretsWithoutValues() {
-        return secretRepository.findAll().stream().map(
-                s -> new SecretDto(s.getKey(), s.getEnvironmentVariable(), null, s.getDeployments())
-            ).toList();
+        return secretRepository.findAll().stream().map(secret -> new SecretDto(
+                secret.getKey(),
+                secret.getEnvironmentVariable(),
+                null,
+                secret.getDeployments(),
+                isMissing(secret) ? SecretValueStatus.MISSING : SecretValueStatus.STORED
+        )).toList();
     }
 
     public void deleteSecret(String key, boolean restartDeployments) {
-        Optional<SecretEntity> byId = this.secretRepository.findById(key);
-
-        if(byId.isEmpty()) return;
-
+        Optional<SecretEntity> byId = secretRepository.findById(key);
+        if (byId.isEmpty()) {
+            return;
+        }
         SecretEntity secret = byId.get();
         secretRepository.deleteById(key);
-
-        log.debug("Deleted Secret <{}>", key);
-
-        if(restartDeployments)
-            applicationEventPublisher.publishEvent(new MultipleNamedDeploymentsStartRequestedEvent(this, secret.getDeployments(), true));
+        log.debug("Deleted secret {}", key);
+        if (restartDeployments) {
+            applicationEventPublisher.publishEvent(
+                    new MultipleNamedDeploymentsStartRequestedEvent(this, secret.getDeployments(), true));
+        }
     }
 
-    // SEC-001: Encrypt stored values and decrypt them only for deployment runtime injection.
-    private String encrypt(String value) throws Exception {
-        SecretKeySpec keySpec = new SecretKeySpec(encryptionKey.getBytes(), ALGORITHM);
-        Cipher cipher = Cipher.getInstance(ALGORITHM);
-        cipher.init(Cipher.ENCRYPT_MODE, keySpec);
-        return Base64.getEncoder().encodeToString(cipher.doFinal(value.getBytes()));
+    private boolean isMissing(SecretEntity secret) {
+        if (SecretValueStatus.MISSING.name().equals(secret.getValueStatus())) {
+            return true;
+        }
+        return secret.getEncryptedValue() == null;
     }
-
-    private String decrypt(String encrypted) throws Exception {
-
-        if(encrypted == null)
-            return null;
-
-        SecretKeySpec keySpec = new SecretKeySpec(encryptionKey.getBytes(), ALGORITHM);
-        Cipher cipher = Cipher.getInstance(ALGORITHM);
-        cipher.init(Cipher.DECRYPT_MODE, keySpec);
-        return new String(cipher.doFinal(Base64.getDecoder().decode(encrypted)));
-    }
-
 }
 
