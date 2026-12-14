@@ -88,7 +88,7 @@ README setup, configuration, security, and usage guidance must describe capabili
 
 **ID: QUA-009**
 
-Federation requests have finite network timeouts and report each configured instance independently so a slow or failed remote does not block the local dashboard or other instances. Status reads tolerate a cold first connection by retrying once before an instance is reported offline. Remote deployment lifecycle and secret operations use bounded timeouts. Remote writes and secret forwarding are tested against the explicit 4.0 federation allowlist.
+Federation requests have finite network timeouts and report each configured instance independently so a slow or failed remote does not block the local dashboard or other instances. Status reads tolerate a cold first connection by retrying once before an instance is reported offline. Remote deployment lifecycle and secret operations use bounded timeouts. A remote instance must serve the parallel read requests of a federation hub reliably: concurrent authenticated requests wait for SQLite write locks for a bounded time instead of failing with a "database is busy" error. Remote writes and secret forwarding are tested against the explicit 4.0 federation allowlist.
 
 **Rationale:** A central view is useful only if failures at one site do not degrade visibility into all other sites.
 
