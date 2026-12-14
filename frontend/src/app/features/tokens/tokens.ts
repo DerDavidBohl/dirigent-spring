@@ -14,6 +14,8 @@ const PERMISSIONS = [
   {value: 'secrets:write', label: 'Manage secrets'},
   {value: 'system:read', label: 'Read system information and token metadata'},
   {value: 'system:write', label: 'Create/revoke tokens and acknowledge secret verification'},
+  {value: 'updates:read', label: 'Read image update status'},
+  {value: 'updates:write', label: 'Check and apply image updates'},
   {value: 'webhooks:trigger', label: 'Trigger repository webhooks'}
 ];
 

@@ -2,9 +2,9 @@
 
 Stop or quiesce every instance before upgrading. The safer rollout is to stop all 3.x instances, then upgrade and verify every instance before restarting federation or reconciliation.
 
-## Removed image-update workflow
+## Image-update workflow and existing 4.0 installs
 
-The Updates page, dashboard panel, notification workflow, API routes, settings, and `updates:read` / `updates:write` permissions are removed. Retire or change integrations that call the removed APIs. Upgrade migration removes update scopes from existing machine tokens without changing token values, expiry, or revocation state. An update-only token remains valid but permissionless. Private-registry credentials remain available to deployment reconciliation and `docker compose up`.
+The initial 4.0 upgrade removed update rows and stripped `updates:read` / `updates:write` from existing machine tokens without changing token values, expiry, or revocation state. Update-only tokens remained valid but permissionless. Image-update discovery, application, API routes, UI, notifications, and federation support have since been restored. On an installation already migrated to 4.0, update rows and removed token scopes are not reconstructed automatically. Grant `updates:read` and/or `updates:write` explicitly to the tokens that need them. Restoring an old pre-4.0 database backup is not required and may discard later database changes. Private-registry credentials remain available to deployment pulls and image-update discovery/application.
 
 ## Secret migration and backup
 

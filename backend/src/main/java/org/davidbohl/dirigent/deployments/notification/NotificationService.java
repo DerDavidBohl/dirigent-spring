@@ -35,7 +35,7 @@ public class NotificationService {
     }
 
     public void sendNotice(String title, String message) {
-        sendGotifyMessage(title, message);
+        sendGotifyMessage(withInstanceName(title), message);
     }
 
     String withInstanceName(String title) {

@@ -14,6 +14,7 @@ See the [changelog](CHANGELOG.md) for release notes and the [2.x to 3.0 upgrade 
   - [docker CLI](#docker-cli)
   - [Environment Variables](#environment-variables)
   - [Authentication](#authentication)
+  - [Image updates](#image-updates)
   - [deployments.yml](#deploymentsyml)
   - [Volumes](#volumes)
   - [Step by Step (Gitea)](#step-by-step-gitea)
@@ -87,6 +88,8 @@ services:
       - DIRIGENT_START_ALL_ON_STARTUP= # optional
       - DIRIGENT_DEPLOYMENTS_SCHEDULE_ENABLED= # optional
       - DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON= # optional
+      - DIRIGENT_UPDATES_DISABLED=false # optional
+      - DIRIGENT_UPDATE_RATE=3 # scan interval in hours
       - DIRIGENT_GOTIFY_BASEURL= # optional
       - DIRIGENT_GOTIFY_TOKEN= # optional
       - DIRIGENT_INSTANCENAME= # optional but recommended
@@ -176,8 +179,10 @@ docker run -d \
 | DIRIGENT_START_ALL_ON_STARTUP         | Start all deployments on startup                                                                      | `true`           |
 | DIRIGENT_DEPLOYMENTS_SCHEDULE_ENABLED | Enable scheduled deployment reconciliation                                               | `true`           |
 | DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON    | Cron expression (second minute hour day(month) month day(week))                          | `0 */5 * * * *`  |
-| DIRIGENT_GOTIFY_BASEURL               | Gotify Base URL for Notification, when deployments fail                                               |                  |
-| DIRIGENT_GOTIFY_TOKEN                 | Gotify Token for Notification, when deployments fail                                                  |                  |
+| DIRIGENT_UPDATES_DISABLED             | Disable scheduled and requested image-update discovery                                   | `false`          |
+| DIRIGENT_UPDATE_RATE                  | Image-update discovery interval, in hours                                                | `3`              |
+| DIRIGENT_GOTIFY_BASEURL               | Gotify Base URL for deployment and image-update notifications                                         |                  |
+| DIRIGENT_GOTIFY_TOKEN                 | Gotify Token for deployment and image-update notifications                                            |                  |
 | DIRIGENT_INSTANCENAME                 | Name of your Instance (shown in Web UI and notification titles)                                                       |                  |
 | DIRIGENT_AUTH_COOKIE_SECURE           | Set Secure on session and CSRF cookies; use HTTPS in production                                       | `true`           |
 | DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED     | Enable local administrator password login; set `false` to disable it                                | `true`           |
@@ -248,6 +253,8 @@ Machine-token permissions are selected individually:
 | `secrets:write` | Create, update, and delete deployment secrets. |
 | `system:read` | Read system information and upgrade status; list token metadata and permissions without token values. |
 | `system:write` | Create and revoke machine tokens; acknowledge the legacy-secret verification reminder. |
+| `updates:read` | Read image update status. |
+| `updates:write` | Check and apply image updates. |
 | `webhooks:trigger` | Submit a Gitea repository event to the webhook endpoint. |
 
 Use the narrowest set required by the integration. A machine token can create only tokens whose permissions are a subset of its own, but `system:write` can revoke any token. Grant it only to trusted integrations that need token administration or legacy-secret verification acknowledgment; it does not grant general system configuration access.
@@ -280,7 +287,15 @@ services:
     image: gitea.example.com/my-org/private-service:latest
 ```
 
-Dirigent uses these credentials to run `docker login` before `docker compose up` for private-registry deployments. Dirigent does not discover or apply image updates.
+Dirigent uses these credentials for private-registry deployment pulls and image-update discovery/application. Credentials are matched to the registry host in each image reference.
+
+#### Image updates
+
+Dirigent scans running and stopped Compose services for newer registry images on demand and every three hours by default. Discovery does not change containers. Open **Updates** (`/updates`) to review candidates, run a scan, and explicitly apply an update to one service. The operation pulls the latest image, recreates the selected service, and retains its final success or failure status. The dashboard shows pending updates and links to the Updates page.
+
+Set `DIRIGENT_UPDATES_DISABLED=true` to disable scheduled and requested discovery, or change `DIRIGENT_UPDATE_RATE` to set the scheduled interval in hours. Optional Gotify notices are sent for discovered, applied, and failed updates when both Gotify settings are configured.
+
+Machine tokens can use `updates:read` to list update status and `updates:write` to scan and apply updates. Federation credentials need the corresponding scope for the operations exposed through the hub. Tokens on installations already migrated to 4.0 do not regain scopes removed by that migration; grant update scopes explicitly. See the [4.0 upgrade guide](docs/upgrading-to-4.0.md) for details.
 
 ### deployments.yml
 
@@ -310,7 +325,7 @@ deployments:
 
 - Access to the Docker socket grants broad control over the host's containers; run Dirigent only in an environment trusted with that authority.
 - Dashboard and REST API routes require a local/OIDC administrator session or an authorized scoped service token. Use HTTPS and restrict network reachability as defense in depth.
-- Federation is opt-in and uses indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `_BASE_URL`, and `_TOKEN` settings. Add one entry per remote instance; configure a stable ID, an HTTPS base URL, and a token created on that remote. The token needs `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read` for the usual workflows. `system:read` also allows listing remote token metadata. Add `system:write` only when required for verification acknowledgment or remote token creation and revocation. A federation credential can create tokens only with permissions it already holds, but can revoke any remote token, including itself and disconnect the hub. Grant `webhooks:trigger` only if the hub must create webhook tokens; otherwise create those directly on the remote. Keep tokens in a secret manager, rotate them before expiry, and use TLS certificates trusted by the hub. Compromise of the hub exposes the capabilities granted to its remote credentials. Remote account and OIDC administration remain local to each instance.
+- Federation is opt-in and uses indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `_BASE_URL`, and `_TOKEN` settings. Add one entry per remote instance; configure a stable ID, an HTTPS base URL, and a token created on that remote. The token needs `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read` for the usual workflows. Add `updates:read` to list remote updates and `updates:write` to scan or apply them. `system:read` also allows listing remote token metadata. Add `system:write` only when required for verification acknowledgment or remote token creation and revocation. A federation credential can create tokens only with permissions it already holds, but can revoke any remote token, including itself and disconnect the hub. Grant `webhooks:trigger` only if the hub must create webhook tokens; otherwise create those directly on the remote. Keep tokens in a secret manager, rotate them before expiry, and use TLS certificates trusted by the hub. Compromise of the hub exposes the capabilities granted to its remote credentials. Remote account and OIDC administration remain local to each instance.
 - Gitea webhook requests require a machine token with only the `webhooks:trigger` permission where possible. Send it in `Authorization: Bearer <token>`, use HTTPS, set an expiry, and revoke it when the integration is removed. Restrict endpoint reachability as defense in depth.
 - The Docker build excludes `backend/src/main/resources/application-local.properties` and local data. If an image was built before this exclusion, treat local credentials and encryption keys as disclosed and rotate them.
 - Keep registry and Git credentials in an environment-management system and restrict access to the Dirigent host and its configuration.
@@ -375,6 +390,12 @@ Gitea must send `Authorization: Bearer <token>` with a token granted the `webhoo
 - `GET /api/v1/auth/options` reports whether local login and OIDC are enabled.
 - `GET /api/v1/auth/tokens` lists token metadata. `POST /api/v1/auth/tokens` issues a token and returns the secret once. `DELETE /api/v1/auth/tokens/{id}` revokes it. These management endpoints require a human administrator session.
 - Machine tokens use `Authorization: Bearer <token>` and are limited to their selected permissions. They do not create browser sessions.
+
+### Image updates
+
+- `GET /api/v1/deployment-updates` lists update candidates and retained operation outcomes; it requires `updates:read` or an administrator session.
+- `POST /api/v1/deployment-updates/check` requests discovery; `POST /api/v1/deployment-updates/run` applies the selected deployment/service/image. Both require `updates:write` or an administrator session and return an empty acknowledgment. Poll the list endpoint for running and final status.
+- Federation exposes these operations under `/api/v1/federation/instances/{id}/deployment-updates`; the remote token must hold the matching update scope.
 
 ### Native HTTPS and certificates
 

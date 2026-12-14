@@ -21,6 +21,8 @@ import org.davidbohl.dirigent.auth.dto.MachineTokenCreatedResponse;
 import org.davidbohl.dirigent.auth.dto.MachineTokenSummary;
 
 import org.davidbohl.dirigent.deployments.management.GiteaDeploymentsController;
+import org.davidbohl.dirigent.deployments.updates.DeploymentUpdateController;
+import org.davidbohl.dirigent.deployments.updates.DeploymentUpdateService;
 import org.davidbohl.dirigent.federation.FederationController;
 import org.davidbohl.dirigent.federation.FederationService;
 import org.davidbohl.dirigent.federation.FederatedInstance;
@@ -41,7 +43,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = {AuthController.class, SecretController.class, GiteaDeploymentsController.class,
-        FederationController.class, UpgradeStatusController.class}, properties = "spring.datasource.url=")
+        FederationController.class, UpgradeStatusController.class, DeploymentUpdateController.class},
+        properties = "spring.datasource.url=")
 @Import(SecurityConfiguration.class)
 class SecurityAuthorizationTest {
 
@@ -74,6 +77,9 @@ class SecurityAuthorizationTest {
 
         @MockitoBean
         private FederationService federationService;
+
+        @MockitoBean
+        private DeploymentUpdateService deploymentUpdateService;
 
     @Test
     void rejectsAnonymousApiRequests() throws Exception {
@@ -189,6 +195,33 @@ class SecurityAuthorizationTest {
 
         mockMvc.perform(get("/api/v1/auth/tokens")
                         .header("Authorization", "Bearer secrets-token"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void updateRoutesRequireDedicatedReadAndWriteScopes() throws Exception {
+        when(deploymentUpdateService.getDeploymentUpdates()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/deployment-updates")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("reader").authorities(new SimpleGrantedAuthority("SCOPE_updates:read"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/deployment-updates")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("reader").authorities(new SimpleGrantedAuthority("SCOPE_deployments:read"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/deployment-updates/check")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("writer").authorities(new SimpleGrantedAuthority("SCOPE_updates:write")))
+                        .with(csrf()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/v1/deployment-updates/check")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("reader").authorities(new SimpleGrantedAuthority("SCOPE_updates:read")))
+                        .with(csrf()))
                 .andExpect(status().isForbidden());
     }
 

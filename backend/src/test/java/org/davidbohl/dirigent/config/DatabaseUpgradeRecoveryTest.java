@@ -58,7 +58,45 @@ class DatabaseUpgradeRecoveryTest {
         assertTrue(Files.isRegularFile(database.resolveSibling(database.getFileName() + ".pre-4.0-backup")));
     }
 
+    @Test
+    void preservesImageUpdateDataAndPermissionsAfterMigrationCompletes() throws Exception {
+        Path database = directory.resolve("restored-updates.db");
+        try (Connection connection = open(database); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE secret (key TEXT PRIMARY KEY, encrypted_value TEXT, "
+                    + "environment_variable TEXT, value_status TEXT)");
+            statement.execute("CREATE TABLE machine_token (id INTEGER PRIMARY KEY, permissions TEXT NOT NULL)");
+            statement.execute("INSERT INTO machine_token VALUES (1, 'updates:read updates:write')");
+            statement.execute("CREATE TABLE deployment_update (id BLOB PRIMARY KEY, deployment_name TEXT, "
+                    + "service TEXT, image TEXT, is_running BOOLEAN)");
+            statement.execute("INSERT INTO deployment_update VALUES (X'01', 'api', 'web', 'example/app:latest', 0)");
+        }
+        Files.writeString(DatabaseUpgradeMigration.completedMarkerPath(database), "completed");
+
+        DatabaseUpgradeRecovery.recover(database, directory.resolve("secrets.key"), OLD_KEY, false);
+
+        assertTrue(tableExists(database, "deployment_update"));
+        assertEquals("updates:read updates:write", tokenPermissions(database));
+    }
+
     private Connection open(Path database) throws Exception {
         return DriverManager.getConnection("jdbc:sqlite:" + database);
+    }
+
+    private boolean tableExists(Path database, String table) throws Exception {
+        try (Connection connection = open(database); var statement = connection.prepareStatement(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")) {
+            statement.setString(1, table);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next();
+            }
+        }
+    }
+
+    private String tokenPermissions(Path database) throws Exception {
+        try (Connection connection = open(database); Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery("SELECT permissions FROM machine_token WHERE id=1")) {
+            assertTrue(rows.next());
+            return rows.getString(1);
+        }
     }
 }

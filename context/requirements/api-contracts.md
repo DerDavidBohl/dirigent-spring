@@ -34,15 +34,15 @@ These records define the current versioned JSON API resource surface used by the
 
 **Verification expectation:** Contract tests verify redacted list values, request field shape, defaults, idempotent deletion, and that no response reveals stored secret values.
 
-### Retired image-update resource and commands
+### Image-update resource and commands
 
 **ID: REQ-011**
 
-In Dirigent 4.0, `GET /api/v1/deployment-updates`, `POST /api/v1/deployment-updates/run`, and `POST /api/v1/deployment-updates/check` are removed and are not served. No replacement image-update API exists. Image-update permissions are removed from the supported machine-token permissions and from existing tokens during upgrade as specified in REQ-006 and REQ-024.
+`GET /api/v1/deployment-updates` returns update records with `deploymentName`, `service`, `image`, `isRunning`, `status`, and `message`. Status distinguishes discovered, running, succeeded, and failed operations; final outcomes remain available until the update is no longer current. `POST /api/v1/deployment-updates/check` requests discovery and `POST /api/v1/deployment-updates/run` requests applying the selected deployment/service/image update. Command responses have no body and acknowledge the request, not completion. Discovery requires `ROLE_ADMIN` or `updates:write`; listing requires `ROLE_ADMIN` or `updates:read`; applying requires `ROLE_ADMIN` or `updates:write`. The remote API forwards these operations only through the explicit federation allowlist.
 
 **Dependencies:** REQ-006, REQ-024, ADR-001
 
-**Verification expectation:** Contract tests verify the removed routes are not registered and authorization cannot grant the retired scopes.
+**Verification expectation:** Contract tests verify response and request fields, methods, authorization for each scope, empty command acknowledgments, retained outcomes, and that stale or unknown updates cannot be applied.
 
 ### System-information resource
 
@@ -90,11 +90,11 @@ An administrator can issue, list, and revoke machine API tokens. A machine token
 
 **Rationale:** Automation needs non-interactive access without sharing a human password or an administrator browser session.
 
-**Constraints:** Supported permissions include deployment lifecycle, secrets, system information read/write, and the dedicated `webhooks:trigger` permission. A machine token may create only tokens whose permissions are a subset of its own; administrators may grant any supported permissions. A `system:write` token may revoke any token. `system:write` also authorizes explicitly protected system operations, including acknowledging legacy-secret verification. `updates:read` and `updates:write` are not supported in 4.0. A token may have an explicit empty permission set after upgrade and must then authorize no protected operation. Every token has an expiry no more than 366 days after creation. Tokens do not authenticate interactive browser sessions. Webhook callers should not receive unrelated API permissions.
+**Constraints:** Supported permissions include deployment lifecycle, secrets, system information read/write, image updates (`updates:read` and `updates:write`), and the dedicated `webhooks:trigger` permission. A machine token may create only tokens whose permissions are a subset of its own; administrators may grant any supported permissions. A `system:write` token may revoke any token. `system:write` also authorizes explicitly protected system operations, including acknowledging legacy-secret verification. Existing tokens from installations migrated to 4.0 do not regain scopes that migration removed; operators must grant update scopes explicitly. A token may have an explicit empty permission set after upgrade and must then authorize no protected operation. Every token has an expiry no more than 366 days after creation. Tokens do not authenticate interactive browser sessions. Webhook callers should not receive unrelated API permissions.
 
 **Dependencies:** REQ-006, SEC-008, ADR-007, UX-006
 
-**Verification expectation:** Tests verify one-time token disclosure, stored-token non-disclosure, metadata-only listing under `system:read`, creation and revocation under `system:write`, machine-token creation limited to scopes already held, administrator creation with any supported scope, supported and removed permissions, permission enforcement including an empty permission set, bounded expiry, expiration, revocation, and last-use recording.
+**Verification expectation:** Tests verify one-time token disclosure, stored-token non-disclosure, metadata-only listing under `system:read`, creation and revocation under `system:write`, machine-token creation limited to scopes already held, administrator creation with any supported scope, permission enforcement including update scopes and an empty permission set, bounded expiry, expiration, revocation, and last-use recording.
 
 ### Server-side account provisioning command
 
@@ -128,11 +128,11 @@ An operator with server access can reset a local administrator password through 
 
 **ID: REQ-019**
 
-When federation is configured, the dashboard presents the local instance and each configured remote instance with its instance name, connection status, reported backend version, and operational resources supported by the dashboard. Federation configuration is supplied at runtime and is not managed through the public API. Operators can manage machine tokens on the selected instance; accounts and OIDC configuration remain local to each instance. An unreachable or incompatible instance has `Unavailable` version status, not a guessed or stale version.
+When federation is configured, the dashboard presents the local instance and each configured remote instance with its instance name, connection status, reported backend version, and operational resources supported by the dashboard, including image updates. Federation configuration is supplied at runtime and is not managed through the public API. Operators can manage machine tokens on the selected instance; accounts and OIDC configuration remain local to each instance. An unreachable or incompatible instance has `Unavailable` version status, not a guessed or stale version.
 
 **Rationale:** Operators need a consolidated view of deployment health and version across independently hosted Dirigent instances while each instance retains control of its own host.
 
-**Constraints:** Federation is optional and only 4.0-to-4.0 is supported. Remote operations are limited to deployment lifecycle, secret, system-information, and machine-token APIs; image-update routes are absent. A failure for one remote is visible for that remote and does not hide local data or successful remote results. When a remote is unreachable, diagnostics use a fixed reason category and do not expose URLs, tokens, or raw exception text.
+**Constraints:** Federation is optional and only 4.0-to-4.0 is supported. Remote operations are limited to the explicitly documented deployment lifecycle, image-update, secret, system-information, and machine-token APIs. A failure for one remote is visible for that remote and does not hide local data or successful remote results. When a remote is unreachable, diagnostics use a fixed reason category and do not expose URLs, tokens, or raw exception text.
 
 **Dependencies:** ADR-009, REQ-008, REQ-012, REQ-026, SEC-014, UX-009
 
@@ -142,12 +142,12 @@ When federation is configured, the dashboard presents the local instance and eac
 
 **ID: REQ-020**
 
-The federation API exposes explicitly routed, instance-scoped operations corresponding to the 4.0 workflows: read deployments, start/stop one deployment or start all; read and modify secrets; read system information and upgrade status; acknowledge legacy-secret verification; and list, create, and revoke machine tokens. Image-update operations are not in the allowlist. Operations are routed only to the configured instance ID and corresponding fixed remote API path and method. Unknown instances, paths, and operations are rejected. Remote command responses preserve the remote API's acknowledgment semantics.
+The federation API exposes explicitly routed, instance-scoped operations corresponding to the supported workflows: read deployments, start/stop one deployment or start all; list, scan, and apply image updates; read and modify secrets; read system information and upgrade status; acknowledge legacy-secret verification; and list, create, and revoke machine tokens. Operations are routed only to the configured instance ID and corresponding fixed remote API path and method. Unknown instances, paths, and operations are rejected. Remote command responses preserve the remote API's acknowledgment semantics.
 
 **Rationale:** A closed route set supports the operational dashboard without creating an arbitrary HTTP proxy or granting access to remote human identity administration.
 
-**Constraints:** Human callers must be authenticated as hub administrators. Remote credentials are selected per instance and the remote Dirigent independently enforces the permission required for each operation. `system:read` permits upgrade-status and token-metadata reads; `system:write` permits the explicitly routed legacy-secret verification acknowledgment and token creation and revocation under SEC-008. Secret request bodies and newly issued tokens are forwarded only to the selected HTTPS remote or requesting operator as appropriate and must not be logged or stored by the hub. New remote API operations require an explicit contract and security review before being added.
+**Constraints:** Human callers must be authenticated as hub administrators. Remote credentials are selected per instance and the remote Dirigent independently enforces the permission required for each operation. `system:read` permits upgrade-status and token-metadata reads; `system:write` permits the explicitly routed legacy-secret verification acknowledgment and token creation and revocation under SEC-008. Update reads and writes require the corresponding `updates:read` and `updates:write` authority at the remote instance. Secret request bodies and newly issued tokens are forwarded only to the selected HTTPS remote or requesting operator as appropriate and must not be logged or stored by the hub. New remote API operations require an explicit contract and security review before being added.
 
 **Dependencies:** ADR-009, REQ-008, REQ-010, REQ-012, SEC-005, SEC-014, SEC-015
 
-**Verification expectation:** Controller/client tests verify allowed methods and paths, rejection of unknown instance/resource/operation, correct per-instance token use, preserved response status/body where applicable, and absence of remote account administration routes. Authorization tests verify token and upgrade-status reads require `system:read`, writes require `system:write`, and token creation cannot exceed the remote credential's permissions.
+**Verification expectation:** Controller/client tests verify allowed methods and paths, rejection of unknown instance/resource/operation, correct per-instance token use, preserved response status/body where applicable, and absence of remote account administration routes. Authorization tests verify token and upgrade-status reads require `system:read`, writes require `system:write`, update reads/writes require the update scopes, and token creation cannot exceed the remote credential's permissions.

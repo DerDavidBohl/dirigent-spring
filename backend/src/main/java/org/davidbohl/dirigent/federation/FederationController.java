@@ -64,6 +64,21 @@ public class FederationController {
         return forward(id, HttpMethod.GET, "/api/v1/deployments", null, null);
     }
 
+    @GetMapping("/instances/{id}/deployment-updates")
+    public ResponseEntity<String> getDeploymentUpdates(@PathVariable String id) {
+        return forward(id, HttpMethod.GET, "/api/v1/deployment-updates", null, null);
+    }
+
+    @PostMapping("/instances/{id}/deployment-updates/check")
+    public ResponseEntity<String> checkDeploymentUpdates(@PathVariable String id) {
+        return forward(id, HttpMethod.POST, "/api/v1/deployment-updates/check", null, null, "check-updates");
+    }
+
+    @PostMapping("/instances/{id}/deployment-updates/run")
+    public ResponseEntity<String> applyDeploymentUpdate(@PathVariable String id, @RequestBody Object update) {
+        return forward(id, HttpMethod.POST, "/api/v1/deployment-updates/run", null, update, "apply-update");
+    }
+
     @PostMapping("/instances/{id}/deployments/all/start")
     public ResponseEntity<String> startAll(@PathVariable String id,
             @RequestParam(required = false, defaultValue = "false") boolean forceRecreate) {

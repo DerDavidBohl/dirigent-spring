@@ -1,0 +1,83 @@
+import {TestBed} from '@angular/core/testing';
+import {signal} from '@angular/core';
+import {Observable, of, throwError} from 'rxjs';
+import {DeploymentUpdatesApi} from '../../core/api/deployment-updates-api';
+import {DeploymentUpdate} from '../../core/api/models';
+import {FederationDirectory} from '../../core/federation/federation-directory';
+import {FederationTarget} from '../../core/federation/federation-target';
+import {Updates} from './updates';
+
+describe('Updates', () => {
+  const list = vi.fn<() => Observable<DeploymentUpdate[]>>();
+  const check = vi.fn<() => Observable<void>>();
+  const apply = vi.fn<(update: DeploymentUpdate) => Observable<void>>();
+
+  const update: DeploymentUpdate = {
+    deploymentName: 'api', service: 'web', image: 'example.test/app:latest',
+    isRunning: false, status: 'DISCOVERED', message: 'A newer image is available'
+  };
+
+  function render(rows: DeploymentUpdate[] = [update]) {
+    list.mockReturnValue(of(rows));
+    check.mockReturnValue(of(undefined));
+    apply.mockReturnValue(of(undefined));
+    TestBed.configureTestingModule({providers: [
+      {provide: DeploymentUpdatesApi, useValue: {list, check, apply}},
+      {provide: FederationDirectory, useValue: {instances: signal([
+        {id: 'office', instanceName: 'Office', available: true, deployments: [], error: ''}
+      ])}}
+    ]});
+    const fixture = TestBed.createComponent(Updates);
+    vi.advanceTimersByTime(0);
+    fixture.detectChanges();
+    return {fixture, el: fixture.nativeElement as HTMLElement};
+  }
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('shows discovered update details and available action', () => {
+    const {el} = render();
+    expect(el.querySelectorAll('[data-testid=update-row]').length).toBe(1);
+    expect(el.textContent).toContain('example.test/app:latest');
+    expect(el.querySelector('[data-testid=update-status]')?.textContent).toBe('Available');
+    expect((el.querySelector('[data-testid=apply-update]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('checks for updates and refreshes the list after acknowledgment', () => {
+    const {fixture, el} = render();
+    (el.querySelector('[data-testid=check-updates]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(check).toHaveBeenCalledOnce();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('applies the selected service update and refreshes its retained outcome', () => {
+    const {fixture, el} = render();
+    (el.querySelector('[data-testid=apply-update]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(apply).toHaveBeenCalledWith(update);
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the empty state', () => {
+    const empty = render([]);
+    expect(empty.el.querySelector('[data-testid=no-updates]')?.textContent).toContain('No image updates');
+  });
+
+  it('shows an actionable scan error', () => {
+    const failed = render();
+    check.mockReturnValue(throwError(() => new Error('offline')));
+    (failed.el.querySelector('[data-testid=check-updates]') as HTMLButtonElement).click();
+    failed.fixture.detectChanges();
+    expect(failed.el.querySelector('[role=alert]')?.textContent).toContain('Could not check');
+  });
+
+  it('reloads and identifies the selected remote instance', () => {
+    const {fixture, el} = render();
+    TestBed.inject(FederationTarget).select('office');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid=updates-instance]')?.textContent).toContain('Office');
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+});

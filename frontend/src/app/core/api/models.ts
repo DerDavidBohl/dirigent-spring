@@ -5,6 +5,15 @@ export interface DeploymentState {
   source: string;
 }
 
+export interface DeploymentUpdate {
+  deploymentName: string;
+  service: string;
+  image: string;
+  isRunning: boolean;
+  status: 'DISCOVERED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+  message: string | null;
+}
+
 export interface Secret {
   key: string | null;
   value: string | null;

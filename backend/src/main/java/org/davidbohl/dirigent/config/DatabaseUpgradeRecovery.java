@@ -34,6 +34,7 @@ public final class DatabaseUpgradeRecovery {
 
         boolean hasLegacy;
         boolean needsUpgradeCleanup;
+        boolean migrationCompleted = Files.exists(DatabaseUpgradeMigration.completedMarkerPath(database));
         try (Connection connection = open(database); Statement statement = connection.createStatement()) {
             hasLegacy = false;
             needsUpgradeCleanup = false;
@@ -52,11 +53,14 @@ public final class DatabaseUpgradeRecovery {
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deployment_update'")) {
                 needsUpgradeCleanup = table.next();
             }
-            if (tableExists(connection, "machine_token")) {
+            if (!migrationCompleted && tableExists(connection, "machine_token")) {
                 try (ResultSet rows = statement.executeQuery(
                         "SELECT 1 FROM machine_token WHERE permissions LIKE '%updates:read%' OR permissions LIKE '%updates:write%' LIMIT 1")) {
                     needsUpgradeCleanup |= rows.next();
                 }
+            }
+            if (migrationCompleted) {
+                needsUpgradeCleanup = false;
             }
         }
         if (!hasLegacy && !needsUpgradeCleanup) {
@@ -76,7 +80,7 @@ public final class DatabaseUpgradeRecovery {
         try (Connection connection = open(database); Statement statement = connection.createStatement()) {
             connection.setAutoCommit(false);
 
-            if (tableExists(connection, "machine_token")) {
+            if (needsUpgradeCleanup && tableExists(connection, "machine_token")) {
                 List<Integer> ids = new ArrayList<>();
                 try (ResultSet rows = statement.executeQuery("SELECT id FROM machine_token")) {
                     while (rows.next()) {
@@ -166,7 +170,9 @@ public final class DatabaseUpgradeRecovery {
                 }
             }
 
-            statement.execute("DROP TABLE IF EXISTS deployment_update");
+            if (needsUpgradeCleanup) {
+                statement.execute("DROP TABLE IF EXISTS deployment_update");
+            }
             connection.commit();
         } catch (Exception | Error failure) {
             Files.copy(backup, database, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);

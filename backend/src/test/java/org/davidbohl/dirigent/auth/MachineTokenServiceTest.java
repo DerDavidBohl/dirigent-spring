@@ -75,7 +75,7 @@ class MachineTokenServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.create(
                 new MachineTokenCreateRequest("Empty", Set.of(), null), "operator"));
         assertThrows(IllegalArgumentException.class, () -> service.create(
-                new MachineTokenCreateRequest("Retired", Set.of("updates:read"), futureExpiry()), "operator"));
+                new MachineTokenCreateRequest("Unknown", Set.of("updates:admin"), futureExpiry()), "operator"));
         assertThrows(IllegalArgumentException.class, () -> service.create(
                 new MachineTokenCreateRequest("No expiry", Set.of("deployments:read"), null), "operator"));
     }
@@ -90,6 +90,17 @@ class MachineTokenServiceTest {
 
         assertEquals(Set.of("webhooks:trigger"), created.permissions());
     }
+
+        @Test
+        void allowsExplicitImageUpdatePermissions() {
+                when(repository.save(any(MachineTokenEntity.class)))
+                                .thenAnswer(invocation -> invocation.getArgument(0));
+
+                var created = service.create(new MachineTokenCreateRequest(
+                                "Image updates", Set.of("updates:read", "updates:write"), futureExpiry()), "operator");
+
+                assertEquals(Set.of("updates:read", "updates:write"), created.permissions());
+        }
 
         @Test
         void allowsSystemWritePermissionForExplicitlyProtectedOperations() {

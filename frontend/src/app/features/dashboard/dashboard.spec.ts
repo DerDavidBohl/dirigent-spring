@@ -2,18 +2,22 @@ import {TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
 import {Observable, of, throwError} from 'rxjs';
 import {DeploymentsApi} from '../../core/api/deployments-api';
+import {DeploymentUpdatesApi} from '../../core/api/deployment-updates-api';
 import {SystemApi} from '../../core/api/system-api';
-import {DeploymentState} from '../../core/api/models';
+import {DeploymentState, DeploymentUpdate} from '../../core/api/models';
 import {Dashboard} from './dashboard';
 
 describe('Dashboard', () => {
   const list = vi.fn<() => Observable<DeploymentState[]>>();
-  function render(deployments: DeploymentState[], legacyEncryptionKeyConfigured = false) {
+  const updatesList = vi.fn<() => Observable<DeploymentUpdate[]>>();
+  function render(deployments: DeploymentState[], legacyEncryptionKeyConfigured = false, updates: DeploymentUpdate[] = []) {
     list.mockReturnValue(of(deployments));
+    updatesList.mockReturnValue(of(updates));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         {provide: DeploymentsApi, useValue: {list, start: vi.fn(), stop: vi.fn()}},
+        {provide: DeploymentUpdatesApi, useValue: {list: updatesList}},
         {provide: SystemApi, useValue: {
           info: () => of({instanceName: 'home-lab', gitUrl: 'https://git.example/repo.git', version: '4.0.0-SNAPSHOT'}),
           upgradeStatus: () => of({backupPresent: false, backupPath: '', secretVerificationRequired: false,
@@ -75,12 +79,26 @@ describe('Dashboard', () => {
     expect(labels).toEqual([]);
   });
 
+  it('shows pending updates and links to the selected instance Updates page', () => {
+    const pending: DeploymentUpdate = {
+      deploymentName: 'api', service: 'web', image: 'example.test/app:latest',
+      isRunning: false, status: 'DISCOVERED', message: 'A newer image is available'
+    };
+    const completed: DeploymentUpdate = {...pending, service: 'worker', status: 'SUCCEEDED'};
+    const {el} = render([], false, [pending, completed]);
+    expect(el.querySelectorAll('[data-testid=pending-update]').length).toBe(1);
+    expect(el.querySelector('[data-testid=pending-update]')?.textContent).toContain('example.test/app:latest');
+    expect(Array.from(el.querySelectorAll('a')).find(link => link.textContent?.includes('View updates'))?.getAttribute('href'))
+      .toBe('/updates');
+  });
+
   it('shows an error state when deployments cannot be loaded', () => {
     list.mockReturnValue(throwError(() => new Error('down')));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         {provide: DeploymentsApi, useValue: {list}},
+        {provide: DeploymentUpdatesApi, useValue: {list: () => of([])}},
         {provide: SystemApi, useValue: {info: () => of({instanceName: 'x', gitUrl: 'y', version: '4.0.0-SNAPSHOT'})}}
       ]
     });
@@ -95,6 +113,7 @@ describe('Dashboard', () => {
       providers: [
         provideRouter([]),
         {provide: DeploymentsApi, useValue: {list: () => of([])}},
+        {provide: DeploymentUpdatesApi, useValue: {list: () => of([])}},
         {provide: SystemApi, useValue: {info: () => throwError(() => new Error('offline'))}}
       ]
     });

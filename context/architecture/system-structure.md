@@ -18,7 +18,7 @@ The system runtime is centered on a Spring Boot backend that reads deployment co
 
 **ID: ADR-002**
 
-The frontend is an Angular single-page application styled exclusively with Tailwind CSS. It is organized as lazy-loaded routes, one chunk per feature area: login, dashboard (start page), deployments, updates, secrets, and machine tokens. It surfaces deployment state, secrets management, and operational actions for the operator and consumes the unchanged backend API contract.
+The frontend is an Angular single-page application styled exclusively with Tailwind CSS. It is organized as lazy-loaded routes, one chunk per feature area: login, dashboard (start page), deployments, updates, secrets, and machine tokens. It surfaces deployment state, image-update discovery/application, secrets management, and operational actions for the operator and consumes the backend API contract.
 
 **Rationale:** A web dashboard reduces the need for shell-based operations and supports a more controlled operational workflow for self-hosted administrators.
 
@@ -74,11 +74,11 @@ Each Dirigent instance controls one Docker host. The operator supplies Docker ru
 
 **ID: ADR-009**
 
-An optional federation hub connects to operator-configured Dirigent 4.0 instances over HTTPS and presents their operational state and backend build version in one dashboard. It relays the supported deployment lifecycle, secret, and machine-token workflows to a selected instance and reads system information. Image-update discovery and application are removed. Each instance remains authoritative for its own state and enforces its own machine-token permissions. Local-account and OIDC administration remain local to each instance. Instance enrollment through the UI and agent-initiated connections are not part of this decision.
+An optional federation hub connects to operator-configured Dirigent 4.0 instances over HTTPS and presents their operational state and backend build version in one dashboard. It relays the supported deployment lifecycle, image-update, secret, and machine-token workflows to a selected instance and reads system information. Each instance remains authoritative for its own state and enforces its own machine-token permissions. Local-account and OIDC administration remain local to each instance. Instance enrollment through the UI and agent-initiated connections are not part of this decision.
 
 **Rationale:** Operators can manage deployments across independently managed Docker hosts while keeping execution and authorization at each host.
 
-**Constraints:** Federation is disabled when no instances are configured. Mixed 3.x/4.0 federation is unsupported. Remote instance definitions and API tokens are supplied through runtime configuration, not persisted or editable in the dashboard. Tokens use only current deployment, secrets, and system permissions. The hub exposes only explicit allowlisted API operations; it is not a generic proxy. Remote secret values are forwarded only in-memory over HTTPS and are not persisted by the hub. Each remote reports its own version; failure or missing information is represented as `Unavailable` or `Unknown` rather than stale data. An unavailable or invalid remote is isolated.
+**Constraints:** Federation is disabled when no instances are configured. Mixed 3.x/4.0 federation is unsupported. Remote instance definitions and API tokens are supplied through runtime configuration, not persisted or editable in the dashboard. Tokens use only permissions needed by the selected deployment, image-update, secrets, and system operations. The hub exposes only explicit allowlisted API operations; it is not a generic proxy. Remote secret values are forwarded only in-memory over HTTPS and are not persisted by the hub. Each remote reports its own version; failure or missing information is represented as `Unavailable` or `Unknown` rather than stale data. An unavailable or invalid remote is isolated.
 
 **Dependencies:** ADR-001, ADR-005, ADR-007, ADR-010, ADR-011, REQ-019, REQ-020, REQ-026, SEC-014, SEC-015, SEC-016, UX-009
 

@@ -46,7 +46,7 @@ Operators can create, update, associate, and remove deployment secrets. The inte
 
 **ID: UX-004**
 
-When a Gotify base URL and token are configured, notices are sent for deployment state changes. No image-update notification is sent because the feature is removed. Additionally, every hour one notice lists all machine tokens that are expired and not revoked; nothing is sent when there are none. Every notice title identifies the originating instance by its configured instance name.
+When a Gotify base URL and token are configured, notices are sent for deployment state changes and image updates discovered, applied, or failed. Additionally, every hour one notice lists all machine tokens that are expired and not revoked; nothing is sent when there are none. Every notice title identifies the originating instance by its configured instance name.
 
 **Rationale:** Notifications let operators learn about operational changes without continuously watching the dashboard.
 
@@ -64,7 +64,7 @@ The dashboard, deployments, Instances, secrets, and machine-token pages show exp
 
 **Rationale:** Clear system feedback and reversible decision points help operators distinguish current state from stale or incomplete information.
 
-**Constraints:** Start/force recreation and Stop use dialogs, secret deletion uses confirmation, and secret-triggered restart is a checkbox. The target is WCAG 2.2 AA: visible focus, a skip link, labelled controls, and sufficient contrast in both themes. Image-update controls and pages are not present in 4.0. No formal accessibility audit is recorded.
+**Constraints:** Start/force recreation and Stop use dialogs, secret deletion uses confirmation, secret-triggered restart is a checkbox, and image-update application provides pending and final outcome feedback. The target is WCAG 2.2 AA: visible focus, a skip link, labelled controls, and sufficient contrast in both themes. No formal accessibility audit is recorded.
 
 **Dependencies:** UX-001, UX-002, UX-003, UX-007, UX-008, REQ-002, REQ-006
 
@@ -90,15 +90,15 @@ The login view presents only enabled sign-in methods and explains when no sign-i
 
 **ID: UX-007**
 
-After sign-in, operators land on a dashboard at `/`. It shows deployment-state counts linked to filtered deployments, failed deployments and messages, and the selected instance's name, Git source, and backend version. While the protected 4.0 migration backup exists, the selected instance dashboard shows persistent recovery guidance. When legacy secret values were migrated, a one-time hint asks operators to verify affected services and replace incorrect secrets without showing any value. The dashboard offers no deployment lifecycle actions and presents explicit loading and error states.
+After sign-in, operators land on a dashboard at `/`. It shows deployment-state counts linked to filtered deployments, failed deployments and messages, pending image updates with an action to check for updates, and the selected instance's name, Git source, and backend version. While the protected 4.0 migration backup exists, the selected instance dashboard shows persistent recovery guidance. When legacy secret values were migrated, a one-time hint asks operators to verify affected services and replace incorrect secrets without showing any value. The dashboard offers no deployment lifecycle actions and presents explicit loading and error states.
 
 **Rationale:** Operators need an at-a-glance health overview and actionable upgrade guidance without risking accidental actions or secret disclosure.
 
-**Constraints:** Backup guidance explains location, sensitivity, the matching v3 key, and explicit removal after rollback is no longer needed. Removing the backup clears its hint. The verification hint does not establish that legacy ciphertext was correct; acknowledging it does not prove correctness. Navigation does not expose a removed Updates page.
+**Constraints:** Backup guidance explains location, sensitivity, the matching v3 key, and explicit removal after rollback is no longer needed. Removing the backup clears its hint. The verification hint does not establish that legacy ciphertext was correct; acknowledging it does not prove correctness. The dashboard's image-update panel links to the Updates workflow.
 
 **Dependencies:** UX-001, UX-005, UX-006, UX-009, UX-010, REQ-024, REQ-026
 
-**Verification expectation:** Tests confirm dashboard version rendering, backup-present/removed guidance, one-time verification hint, selected-instance scoping, and absence of image-update content or lifecycle actions.
+**Verification expectation:** Tests confirm dashboard version rendering, pending image-update content, backup-present/removed guidance, one-time verification hint, and selected-instance scoping without deployment lifecycle actions.
 
 ### The interface follows the logo palette and supports light and dark themes
 
@@ -118,15 +118,29 @@ The visual design is dense and operational and uses the logo colours: blue (`#4A
 
 **ID: UX-009**
 
-When federation is configured, operators can select the local instance or a configured remote and use supported deployment, secret, and machine-token workflows against that instance. The selected instance is clearly identified throughout those workflows and is reflected in the frontend URL (`instance` query parameter), so a URL can be bookmarked and restores the selection. The dashboard and Instances view show each instance's reported version; a reachable instance without version information shows `Unknown`, and an unreachable or incompatible instance shows `Unavailable`. Switching instances invalidates stale data and pending actions cannot target a different instance. The Instances view shows isolated connection errors by reason category without suppressing other results.
+When federation is configured, operators can select the local instance or a configured remote and use supported deployment, image-update, secret, and machine-token workflows against that instance. The selected instance is clearly identified throughout those workflows and is reflected in the frontend URL (`instance` query parameter), so a URL can be bookmarked and restores the selection. The dashboard and Instances view show each instance's reported version; a reachable instance without version information shows `Unknown`, and an unreachable or incompatible instance shows `Unavailable`. Switching instances invalidates stale data and pending actions cannot target a different instance. The Instances view shows isolated connection errors by reason category without suppressing other results.
 
 **Rationale:** Operators need to locate which host owns a deployment and understand whether instances are connected and running compatible releases.
 
-**Constraints:** Only 4.0 federation is supported; 3.x/4.0 mixed-version federation is incompatible. Image-update workflows are absent. Account/OIDC administration remains local to each instance. Changing the selected instance immediately invalidates data, pending forms, and displayed one-time credentials from the previous instance. Late responses must not replace the new instance's state.
+**Constraints:** Only 4.0 federation is supported; 3.x/4.0 mixed-version federation is incompatible. Account/OIDC administration remains local to each instance. Changing the selected instance immediately invalidates data, pending forms, and displayed one-time credentials from the previous instance. Late responses must not replace the new instance's state.
 
 **Dependencies:** ADR-009, REQ-019, REQ-020, REQ-026, UX-001, UX-005
 
 **Verification expectation:** Frontend tests cover local/remote version states, instance selection, unavailable and unknown versions, stale-data invalidation, and prevention of actions against a changed target.
+
+### Operators can discover and apply image updates
+
+**ID: UX-011**
+
+The Updates page at `/updates` lists discovered image updates for the selected instance with deployment, service, image, and operation status. Operators can request a discovery scan and apply an update to its selected service. The page shows pending, running, succeeded, and failed states, with the final operation outcome and actionable errors. The dashboard shows pending updates and links to the Updates page. Update data follows the selected instance and cannot display stale results after switching instances.
+
+**Rationale:** Operators need to evaluate and explicitly apply newer images without changing deployment repository configuration, while retaining clear feedback about each action.
+
+**Constraints:** Discovery and application are operator-triggered or scheduled; updates are never automatically applied. The interface polls while update data is visible, pauses when the browser tab is hidden, and presents loading, error, and last-refreshed feedback. All status is conveyed with text and is announced to assistive technology. Applying an update does not imply success until the backend reports its final outcome.
+
+**Dependencies:** REQ-006, REQ-011, REQ-015, REQ-019, REQ-020, UX-005, UX-007, UX-009
+
+**Verification expectation:** Frontend tests cover listing, scan/apply actions, pending and final outcomes, errors, polling, selected-instance refresh/invalidation, dashboard navigation, and scope-aware API behavior.
 
 ### Operators can recover and verify a 4.0 upgrade without exposing values
 

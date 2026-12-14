@@ -8,7 +8,7 @@ The system behaves predictably when handling deployment lifecycle actions, priva
 
 **Rationale:** Deployment automation depends on correctness and predictable handling; unclear or flaky behavior undermines self-hosted operations.
 
-**Constraints:** Reliability is constrained by Docker, host configuration, repositories, and registries. A nonzero Compose `up` result marks a deployment failed; stop and reconciliation behavior is defined by REQ-002 and REQ-007. Image-update discovery and application are removed in 4.0 and are not part of this quality goal.
+**Constraints:** Reliability is constrained by Docker, host configuration, repositories, and registries. A nonzero Compose `up` result marks a deployment failed; stop and reconciliation behavior is defined by REQ-002 and REQ-007. Image-update application must check the Compose result and retain an inspectable final outcome.
 
 **Dependencies:** REQ-001, REQ-002, REQ-006, ADR-001
 
@@ -46,7 +46,7 @@ Failure or absence of a Gotify destination does not prevent deployment lifecycle
 
 **ID: QUA-004**
 
-The backend suite covers process invocation, registry authentication/properties/client behavior, local-account and machine-token services, authorization-filter/method-security behavior, webhook contracts, deployment lifecycle and reconciliation, secret lifecycle and migration, startup backup/recovery, system-information and federation contracts, and token-permission migration. Image-update discovery/application coverage is retired with the feature. Frontend services, guard, routing, theme handling, dashboard, Instances view, secrets, and operator interactions are covered by test-first Vitest tests (COD-010).
+The backend suite covers process invocation, registry authentication/properties/client behavior, image-update discovery/application and outcomes, local-account and machine-token services, authorization-filter/method-security behavior, webhook contracts, deployment lifecycle and reconciliation, secret lifecycle and migration, startup backup/recovery, system-information and federation contracts, and token-permission migration. Frontend services, guard, routing, theme handling, dashboard, Updates page, Instances view, secrets, and operator interactions are covered by test-first Vitest tests (COD-010).
 
 **Rationale:** Independent reconstruction and change review require evidence that behavior works across component boundaries, not only that individual utilities compile.
 
@@ -92,7 +92,7 @@ Federation requests have finite network timeouts and report each configured inst
 
 **Rationale:** A central view is useful only if failures at one site do not degrade visibility into all other sites.
 
-**Constraints:** No numeric latency or availability target is defined. Tests use local/mocked remote responses; no real federation service is required. Image-update operations are not supported.
+**Constraints:** No numeric latency or availability target is defined. Tests use local/mocked remote responses; no real federation service is required. Image-update operations use the same bounded, per-instance isolation guarantees.
 
 **Dependencies:** ADR-009, REQ-019, REQ-020, SEC-014
 

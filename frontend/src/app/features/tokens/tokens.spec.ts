@@ -85,6 +85,8 @@ describe('Tokens', () => {
       ['secrets:write', 'Manage secrets'],
       ['system:read', 'Read system information and token metadata'],
       ['system:write', 'Create/revoke tokens and acknowledge secret verification'],
+      ['updates:read', 'Read image update status'],
+      ['updates:write', 'Check and apply image updates'],
       ['webhooks:trigger', 'Trigger repository webhooks']
     ]) {
       const option = el.querySelector(`input[name="${scope}"]`)?.parentElement;

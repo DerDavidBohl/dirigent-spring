@@ -98,7 +98,7 @@ class FederationRemoteClientTest {
         assertThrows(IllegalArgumentException.class,
                 () -> client.forward(instance, HttpMethod.GET, "/api/v1/auth/me", null, null));
         assertThrows(IllegalArgumentException.class,
-            () -> client.forward(instance, HttpMethod.GET, "/api/v1/deployment-updates", null, null));
+            () -> client.forward(instance, HttpMethod.GET, "/api/v1/deployment-updates/unknown", null, null));
     }
 
         @Test
@@ -222,4 +222,30 @@ class FederationRemoteClientTest {
             () -> client.forward(instance, HttpMethod.GET,
                 "/api/v1/system-information/upgrade-status/extra", null, null));
     }
+
+            @Test
+            void allowsOnlyDocumentedImageUpdateOperations() throws Exception {
+            HttpClient httpClient = mock(HttpClient.class);
+            HttpResponse<String> response = mock(HttpResponse.class);
+            when(response.statusCode()).thenReturn(200);
+            when(response.body()).thenReturn("[]");
+            when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+            FederationProperties.RemoteInstance instance = new FederationProperties.RemoteInstance();
+            instance.setBaseUrl("https://remote.example");
+            instance.setToken("remote-token");
+            FederationRemoteClient client = new FederationRemoteClient(httpClient, new ObjectMapper());
+
+            client.forward(instance, HttpMethod.GET, "/api/v1/deployment-updates", null, null);
+            client.forward(instance, HttpMethod.POST, "/api/v1/deployment-updates/check", null, null);
+            client.forward(instance, HttpMethod.POST, "/api/v1/deployment-updates/run", null,
+                java.util.Map.of("deploymentName", "api", "service", "web", "image", "example/app:latest"));
+
+            var requests = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
+            verify(httpClient, org.mockito.Mockito.times(3))
+                .send(requests.capture(), any(HttpResponse.BodyHandler.class));
+            assertEquals(java.util.List.of("GET", "POST", "POST"),
+                requests.getAllValues().stream().map(HttpRequest::method).toList());
+            assertEquals(URI.create("https://remote.example/api/v1/deployment-updates/run"),
+                requests.getAllValues().get(2).uri());
+            }
 }

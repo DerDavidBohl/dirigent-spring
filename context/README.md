@@ -14,7 +14,7 @@ This directory records the normative specifications for the Dirigent project. It
 
 ## Scope
 
-The repository is a self-hosted GitOps helper for Docker Compose deployments. It supports repository-driven deployment management, authenticated secret handling, registry authentication, operator authentication and authorization, versioned instance visibility, deployment notifications, and a web dashboard for operators. Image-update discovery and application are not part of the 4.0 product.
+The repository is a self-hosted GitOps helper for Docker Compose deployments. It supports repository-driven deployment management, image-update discovery and operator-triggered application, authenticated secret handling, registry authentication, operator authentication and authorization, versioned instance visibility, deployment notifications, and a web dashboard for operators.
 
 ## Navigation
 

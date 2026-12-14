@@ -1,6 +1,7 @@
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {DeploymentsApi} from '../../core/api/deployments-api';
+import {DeploymentUpdatesApi} from '../../core/api/deployment-updates-api';
 import {SystemApi} from '../../core/api/system-api';
 import {polledResource} from '../../core/polled-resource';
 import {DEPLOYMENT_STATES} from '../../core/state-tone';
@@ -42,7 +43,27 @@ import {FederationTarget} from '../../core/federation/federation-target';
             @for (item of failed(); track item.name) {
               <li class="py-2" data-testid="failed-item">
                 <p class="flex items-center gap-2 font-medium">{{ item.name }} <app-state-badge [state]="item.state" /></p>
-                <p class="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600 dark:text-slate-300">{{ item.message }}</p>
+                <p class="mt-1 whitespace-pre-wrap wrap-break-word text-sm text-slate-600 dark:text-slate-300">{{ item.message }}</p>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section aria-labelledby="updates-heading" class="rounded-lg bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="updates-heading" class="text-lg font-semibold">Pending image updates</h2>
+          <a routerLink="/updates" queryParamsHandling="merge" class="text-sm font-medium text-brand-700 underline dark:text-accent-300">View updates</a>
+        </div>
+        <app-status-line [loading]="updates.loading()" [error]="updates.error()" [lastUpdated]="updates.lastUpdated()" />
+        @if (pendingUpdates().length === 0) {
+          <p class="mt-2 text-sm text-slate-600 dark:text-slate-300" data-testid="no-pending-updates">No pending image updates.</p>
+        } @else {
+          <ul class="mt-2 divide-y divide-slate-200 dark:divide-slate-700">
+            @for (update of pendingUpdates(); track update.deploymentName + '/' + update.service + '/' + update.image) {
+              <li class="py-2" data-testid="pending-update">
+                <p class="font-medium">{{ update.deploymentName }} / {{ update.service }}</p>
+                <code class="mt-1 block wrap-break-word text-sm text-slate-600 dark:text-slate-300">{{ update.image }}</code>
               </li>
             }
           </ul>
@@ -60,7 +81,7 @@ import {FederationTarget} from '../../core/federation/federation-target';
           <dt class="font-medium">Instance</dt>
           <dd data-testid="instance-name">{{ info.instanceName }}</dd>
           <dt class="font-medium">Git source</dt>
-          <dd class="break-all" data-testid="git-url"><a href="{{ info.gitUrl }}" target="_blank" rel="noopener noreferrer">{{ info.gitUrl }}</a></dd>
+          <dd class="wrap-break-word" data-testid="git-url"><a href="{{ info.gitUrl }}" target="_blank" rel="noopener noreferrer">{{ info.gitUrl }}</a></dd>
         }
       </dl>
       @if (upgradeStatus.data(); as upgrade) {
@@ -95,10 +116,12 @@ import {FederationTarget} from '../../core/federation/federation-target';
 })
 export class Dashboard {
   private readonly deploymentsApi = inject(DeploymentsApi);
+  private readonly deploymentUpdatesApi = inject(DeploymentUpdatesApi);
   private readonly systemApi = inject(SystemApi);
   private readonly target = inject(FederationTarget);
 
   protected readonly deployments = polledResource(() => this.deploymentsApi.list(), 2000, this.target.selectionChanges);
+  protected readonly updates = polledResource(() => this.deploymentUpdatesApi.list(), 2000, this.target.selectionChanges);
   protected readonly system = polledResource(() => this.systemApi.info(), 60_000, this.target.selectionChanges);
   protected readonly upgradeStatus = polledResource(() => this.systemApi.upgradeStatus(), 60_000, this.target.selectionChanges);
 
@@ -107,6 +130,8 @@ export class Dashboard {
     return DEPLOYMENT_STATES.map(state => ({state, count: list.filter(d => d.state === state).length})).filter(item => item.count > 0);
   });
   protected readonly failed = computed(() => (this.deployments.data() ?? []).filter(d => d.state === 'FAILED'));
+  protected readonly pendingUpdates = computed(() => (this.updates.data() ?? [])
+    .filter(update => update.status === 'DISCOVERED' || update.status === 'RUNNING'));
 
   acknowledgeUpgradeHint() {
     this.systemApi.acknowledgeSecretVerification().subscribe(() => this.upgradeStatus.refresh());

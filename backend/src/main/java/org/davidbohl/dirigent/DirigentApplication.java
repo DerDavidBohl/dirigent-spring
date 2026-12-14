@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.core.env.ConfigurableEnvironment;
 
 import java.io.Console;
@@ -25,6 +26,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @SpringBootApplication
+@EnableAsync
 @EnableConfigurationProperties({RegistryAuthProperties.class, FederationProperties.class})
 public class DirigentApplication {
 

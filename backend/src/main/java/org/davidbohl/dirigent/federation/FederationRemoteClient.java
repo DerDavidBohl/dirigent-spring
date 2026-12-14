@@ -32,6 +32,8 @@ public class FederationRemoteClient {
         private static final Set<String> STATIC_OPERATIONS = Set.of(
             "GET /api/v1/system-information", "GET /api/v1/deployments", "GET /api/v1/secrets",
             "GET /api/v1/system-information/upgrade-status", "GET /api/v1/auth/tokens",
+            "GET /api/v1/deployment-updates", "POST /api/v1/deployment-updates/check",
+            "POST /api/v1/deployment-updates/run",
             "POST /api/v1/auth/tokens",
             "POST /api/v1/system-information/upgrade-status/acknowledge-secret-verification");
 

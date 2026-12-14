@@ -82,6 +82,25 @@ class FederationControllerTest {
         assertEquals(200, controller.acknowledgeSecretVerification("office").getStatusCode().value());
     }
 
+        @Test
+        void forwardsImageUpdateReadsAndWritesToSelectedRemote() throws Exception {
+        var update = java.util.Map.of("deploymentName", "api", "service", "web", "image", "example/app:latest");
+        FederationService service = mock(FederationService.class);
+        when(service.forward("office", HttpMethod.GET, "/api/v1/deployment-updates", null, null))
+            .thenReturn(new FederationRemoteClient.RemoteResponse(200, "[]"));
+        when(service.forward("office", HttpMethod.POST, "/api/v1/deployment-updates/check", null, null))
+            .thenReturn(new FederationRemoteClient.RemoteResponse(204, ""));
+        when(service.forward("office", HttpMethod.POST, "/api/v1/deployment-updates/run", null, update))
+            .thenReturn(new FederationRemoteClient.RemoteResponse(204, ""));
+
+        FederationController controller = new FederationController(service);
+
+        assertEquals("[]", controller.getDeploymentUpdates("office").getBody());
+        assertEquals(204, controller.checkDeploymentUpdates("office").getStatusCode().value());
+        assertEquals(204, controller.applyDeploymentUpdate("office", update).getStatusCode().value());
+        verify(service).forward("office", HttpMethod.POST, "/api/v1/deployment-updates/run", null, update);
+        }
+
     @Test
     void forwardsTokenOperationsWithoutLoggingIssuedCredentials() throws Exception {
         FederationService service = mock(FederationService.class);

@@ -67,9 +67,9 @@ The 3.x behavior described below is historical and is superseded for 4.0 by REQ-
 
 **ID: CLR-007**
 
-Image-update behavior described below is historical 3.x behavior and is removed in 4.0 by REQ-006, REQ-011, REQ-019, and REQ-020. Existing update rows are removed during protected migration; deployment definitions and containers are preserved.
+Image-update behavior originated in 3.x and is reinstated for the current product by REQ-006, REQ-011, REQ-015, REQ-019, REQ-020, UX-004, and UX-011. The initial 4.0 migration cleanup remains historical and is not repeated; existing 4.0 installations cannot recover rows or scopes already removed by that migration.
 
-**Status:** Superseded for 4.0; feature removed.
+**Status:** Resolved for the restored image-update workflow; initial 4.0 cleanup remains historical.
 
 **Dependencies:** REQ-006, REQ-011, REQ-019, REQ-020, REQ-024
 
@@ -78,9 +78,9 @@ Image-update behavior described below is historical 3.x behavior and is removed 
 
 **ID: CLR-008**
 
-The 3.x registry digest lookup and image-update diagnostic observations below are historical. Registry login for private-image deployment pulls remains supported by SEC-002 and REQ-006. Notification delivery remains optional under QUA-003 and UX-004; update-specific notification categories are removed in 4.0.
+The 3.x registry digest lookup and image-update diagnostic observations provide the baseline for REQ-006. Registry login for private-image deployment pulls remains supported by SEC-002. Notification delivery remains optional under QUA-003 and UX-004, including image-update notices.
 
-**Status:** Resolved for 4.0; deployment registry authentication retained, image-update behavior removed.
+**Status:** Resolved for the restored update workflow; registry authentication remains scoped to configured hosts.
 
 **Dependencies:** SEC-002, QUA-001, QUA-003, REQ-006, UX-004
 
@@ -88,9 +88,9 @@ The 3.x registry digest lookup and image-update diagnostic observations below ar
 
 **ID: CLR-009**
 
-The described Updates page, polling, and update controls are historical v3 UI behavior and are superseded by UX-005, UX-007, and UX-009. The 4.0 dashboard shows the selected instance version and upgrade guidance; there is no image-update page or dashboard panel.
+The described Updates page, polling, and update controls are reinstated by UX-005, UX-007, UX-009, and UX-011. The dashboard continues to show selected-instance version and upgrade guidance alongside pending update visibility.
 
-**Status:** Resolved for 4.0; image-update workflow removed.
+**Status:** Resolved for the restored image-update workflow.
 
 **Dependencies:** UX-005, UX-007, UX-009, UX-010, REQ-006
 

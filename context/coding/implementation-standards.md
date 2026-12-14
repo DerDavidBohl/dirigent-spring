@@ -18,7 +18,7 @@ The backend and frontend should express a shared operational contract: backend s
 
 **ID: COD-002**
 
-Deployment lifecycle and reconciliation use Spring application events and asynchronous listeners. The backend test suite includes focused coverage for process execution, registry authentication, account and machine-token services, authorization, webhook contracts, secret lifecycle, upgrade migrations, backup recovery, and deployment start/stop/reconciliation. Image-update operations and their event flow are not part of the 4.0 application.
+Deployment lifecycle, image-update operations, and reconciliation use Spring application events and asynchronous listeners. The backend test suite includes focused coverage for process execution, registry authentication, image-update discovery/application, account and machine-token services, authorization, webhook contracts, secret lifecycle, upgrade migrations, backup recovery, and deployment start/stop/reconciliation.
 
 **Rationale:** Operational correctness depends on clear sequencing and predictable behavior in a system that interacts with Docker and external repositories.
 
@@ -78,7 +78,7 @@ The frontend uses standalone components and a route table in which every feature
 
 **Rationale:** Small per-route chunks keep the initial load light, and automated rules keep the structure and styling conventions enforced rather than aspirational.
 
-**Constraints:** The route structure is `/login`, `/` (dashboard), `/deployments`, `/instances`, `/secrets`, and `/settings/tokens`. There is no Updates feature route.
+**Constraints:** The route structure is `/login`, `/` (dashboard), `/deployments`, `/updates`, `/instances`, `/secrets`, and `/settings/tokens`.
 
 **Dependencies:** ADR-002, COD-001, COD-005, UX-007, QUA-004
 

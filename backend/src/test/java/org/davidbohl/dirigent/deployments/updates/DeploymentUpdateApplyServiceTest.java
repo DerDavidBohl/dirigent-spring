@@ -1,0 +1,77 @@
+package org.davidbohl.dirigent.deployments.updates;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.davidbohl.dirigent.deployments.management.DeploymentsService;
+import org.davidbohl.dirigent.deployments.notification.NotificationService;
+import org.davidbohl.dirigent.deployments.updates.entity.DeploymentUpdateEntity;
+import org.davidbohl.dirigent.utility.process.ProcessResult;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.test.util.ReflectionTestUtils;
+
+class DeploymentUpdateApplyServiceTest {
+
+    private final DeploymentUpdateRepository repository = mock(DeploymentUpdateRepository.class);
+    private final DeploymentsService deploymentsService = mock(DeploymentsService.class);
+    private final DockerRegistryAuthService registryAuthService = mock(DockerRegistryAuthService.class);
+    private final NotificationService notificationService = mock(NotificationService.class);
+    private final DeploymentUpdateApplyService service = new DeploymentUpdateApplyService(
+            repository, deploymentsService, registryAuthService, notificationService);
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(service, "composeCommand", "docker compose");
+    }
+
+    @Test
+    void retainsSuccessfulComposeOutcome() {
+        DeploymentUpdateEntity update = runningUpdate();
+        when(repository.findById(update.getId())).thenReturn(Optional.of(update));
+        when(deploymentsService.runCommandForDeployment(eq("api"), any()))
+                .thenReturn(new ProcessResult(0, "", ""));
+
+        service.apply(update.getId());
+
+        assertEquals(DeploymentUpdateEntity.Status.SUCCEEDED, update.getStatus());
+        assertEquals("Image update applied", update.getMessage());
+        assertFalse(update.isRunning());
+        verify(notificationService).sendNotice("Image update applied: api/web", "example.test/app:latest");
+    }
+
+    @Test
+    void retainsFailureWhenComposeReturnsNonzeroWithoutExposingOutput() {
+        DeploymentUpdateEntity update = runningUpdate();
+        when(repository.findById(update.getId())).thenReturn(Optional.of(update));
+        when(deploymentsService.runCommandForDeployment(eq("api"), any()))
+                .thenReturn(new ProcessResult(7, "", "sensitive command output"));
+
+        service.apply(update.getId());
+
+        assertEquals(DeploymentUpdateEntity.Status.FAILED, update.getStatus());
+        assertEquals("Compose update failed (exit code 7)", update.getMessage());
+        assertFalse(update.isRunning());
+        verify(repository).save(update);
+    }
+
+    private static DeploymentUpdateEntity runningUpdate() {
+        DeploymentUpdateEntity update = new DeploymentUpdateEntity();
+        update.setId(UUID.randomUUID());
+        update.setDeploymentName("api");
+        update.setService("web");
+        update.setImage("example.test/app:latest");
+        update.setRunning(true);
+        update.setStatus(DeploymentUpdateEntity.Status.RUNNING);
+        return update;
+    }
+}
