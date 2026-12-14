@@ -92,11 +92,11 @@ Local accounts use a one-way password hash suitable for password storage and are
 
 **Rationale:** Local credentials and federated identity have different lifecycle controls. Trusting the issuer avoids duplicate per-user provisioning; an optional group restriction narrows the trusted identity-provider population when required.
 
-**Constraints:** OIDC client secrets, group claims, and local credentials are sensitive. The issuer must use HTTPS. With no group configured, all authenticated users of that issuer receive administrator access. Local passwords must never be logged or supplied as CLI arguments. The deployment must retain a documented local-account recovery path.
+**Constraints:** OIDC client secrets, group claims, and local credentials are sensitive. The issuer must use HTTPS. With no group configured, all authenticated users of that issuer receive administrator access. Local passwords must never be logged or supplied as CLI arguments. Operators may disable local password login; this must reject direct login attempts without removing accounts or affecting other authentication methods. The deployment must retain a documented local-account recovery path, including re-enabling local login when disabled.
 
 **Dependencies:** REQ-014, REQ-016, ADR-007
 
-**Verification expectation:** Tests establish password-hash storage, acceptance of authenticated OIDC users without per-user provisioning, optional group enforcement, and that credentials do not appear in logs or command arguments.
+**Verification expectation:** Tests establish password-hash storage, rejection of local password login when disabled, acceptance of authenticated OIDC users without per-user provisioning, optional group enforcement, and that credentials do not appear in logs or command arguments.
 
 ### OIDC discovery requires a secure issuer transport
 

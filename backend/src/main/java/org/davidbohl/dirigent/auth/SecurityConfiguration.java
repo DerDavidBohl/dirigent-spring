@@ -10,6 +10,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -66,7 +67,8 @@ public class SecurityConfiguration {
                                             OidcClientProperties oidcClientProperties,
                                             LoginAttemptRateLimiter loginAttemptRateLimiter,
                                             CsrfTokenRepository csrfTokenRepository,
-                                            SecurityContextRepository securityContextRepository) throws Exception {
+                                            SecurityContextRepository securityContextRepository,
+                                            @Value("${dirigent.auth.local-login-enabled:true}") boolean localLoginEnabled) throws Exception {
         http
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository)
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
@@ -77,14 +79,21 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
                 .authorizeHttpRequests(authorize -> authorize
-                    .requestMatchers("/api/v1/auth/csrf", "/api/v1/auth/options", "/api/v1/auth/login",
+                    .requestMatchers("/api/v1/auth/login").access((authentication, context) -> new AuthorizationDecision(localLoginEnabled))
+                    .requestMatchers("/api/v1/auth/csrf", "/api/v1/auth/options",
                         "/oauth2/**", "/login/oauth2/**").permitAll()
                     .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
                         new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                         request -> request.getRequestURI().startsWith("/api/")))
-                .formLogin(form -> form
+                .logout(logout -> logout
+                        .logoutUrl("/api/v1/auth/logout")
+                        .deleteCookies("JSESSIONID")
+                        .logoutSuccessHandler((request, response, authentication) -> response.setStatus(204)));
+
+        if (localLoginEnabled) {
+            http.formLogin(form -> form
                         .loginPage("/login")
                         .loginProcessingUrl("/api/v1/auth/login")
                         .usernameParameter("username")
@@ -98,11 +107,8 @@ public class SecurityConfiguration {
                             {
                                 loginAttemptRateLimiter.recordFailure(request.getRemoteAddr(), request.getParameter("username"));
                                 response.sendError(HttpStatus.UNAUTHORIZED.value());
-                            }))
-                .logout(logout -> logout
-                        .logoutUrl("/api/v1/auth/logout")
-                        .deleteCookies("JSESSIONID")
-                        .logoutSuccessHandler((request, response, authentication) -> response.setStatus(204)));
+                            }));
+        }
 
         if (oidcClientProperties.isEnabled()) {
             http.oauth2Login(oauth2 -> oauth2

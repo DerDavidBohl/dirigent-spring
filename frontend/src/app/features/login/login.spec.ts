@@ -10,7 +10,7 @@ describe('Login', () => {
   const login = vi.fn<(u: string, p: string) => Observable<void>>();
   const initialize = vi.fn<() => Observable<AuthenticatedUser | null>>();
 
-  function render(options: AuthOptions = {oidcEnabled: false, oidcLoginPath: null}) {
+  function render(options: AuthOptions = {oidcEnabled: false, oidcLoginPath: null, localLoginEnabled: true}) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -58,8 +58,20 @@ describe('Login', () => {
   it('offers OIDC only when it is enabled', () => {
     expect(render().el.querySelector('[data-testid=oidc]')).toBeNull();
     TestBed.resetTestingModule();
-    const {el} = render({oidcEnabled: true, oidcLoginPath: '/oauth2/authorization/idp'});
+    const {el} = render({oidcEnabled: true, oidcLoginPath: '/oauth2/authorization/idp', localLoginEnabled: true});
     expect(el.querySelector('[data-testid=oidc]')?.getAttribute('href')).toBe('/oauth2/authorization/idp');
+  });
+
+  it('hides local login when disabled while retaining OIDC', () => {
+    const {el} = render({oidcEnabled: true, oidcLoginPath: '/oauth2/authorization/idp', localLoginEnabled: false});
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('[data-testid=oidc]')).not.toBeNull();
+  });
+
+  it('reports when no sign-in method is available', () => {
+    const {el} = render({oidcEnabled: false, oidcLoginPath: null, localLoginEnabled: false});
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('No sign-in method is available');
   });
 
   it('offers no registration', () => {

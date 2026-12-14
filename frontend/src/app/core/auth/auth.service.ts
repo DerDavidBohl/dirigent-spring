@@ -8,14 +8,14 @@ import {AuthOptions, AuthenticatedUser} from '../api/models';
 export class AuthService {
   private readonly http = inject(HttpClient);
 
-  readonly options = signal<AuthOptions>({oidcEnabled: false, oidcLoginPath: null});
+  readonly options = signal<AuthOptions>({oidcEnabled: false, oidcLoginPath: null, localLoginEnabled: false});
   readonly user = signal<AuthenticatedUser | null>(null);
   readonly initialized = signal(false);
 
   initialize(): Observable<AuthenticatedUser | null> {
     return this.refreshCsrf().pipe(
       switchMap(() => this.http.get<AuthOptions>('api/v1/auth/options').pipe(
-        catchError(() => of({oidcEnabled: false, oidcLoginPath: null}))
+        catchError(() => of({oidcEnabled: false, oidcLoginPath: null, localLoginEnabled: false}))
       )),
       tap(options => this.options.set(options)),
       switchMap(() => this.http.get<AuthenticatedUser>('api/v1/auth/me').pipe(catchError(() => of(null)))),

@@ -91,6 +91,7 @@ services:
       - DIRIGENT_GOTIFY_TOKEN= # optional
       - DIRIGENT_INSTANCENAME= # optional but recommended
       - DIRIGENT_AUTH_COOKIE_SECURE=true # use HTTPS in production
+      - DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED=true # set false to disable local password login
       # Optional OIDC login. Set ENABLED=true and provide client ID, secret, and HTTPS issuer URI.
       - DIRIGENT_OIDC_ENABLED=false
       - DIRIGENT_OIDC_CLIENT_ID=
@@ -141,6 +142,7 @@ docker run -d \
   -e DIRIGENT_GOTIFY_TOKEN= \
   -e DIRIGENT_INSTANCENAME= \
   -e DIRIGENT_AUTH_COOKIE_SECURE=true \
+  -e DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED=true \
   -e DIRIGENT_OIDC_ENABLED=false \
   -e DIRIGENT_OIDC_CLIENT_ID= \
   -e DIRIGENT_OIDC_CLIENT_SECRET= \
@@ -178,6 +180,7 @@ docker run -d \
 | DIRIGENT_GOTIFY_TOKEN                 | Gotify Token for Notification, when deployments fail                                                  |                  |
 | DIRIGENT_INSTANCENAME                 | Name of your Instance (shown in Web UI and notification titles)                                                       |                  |
 | DIRIGENT_AUTH_COOKIE_SECURE           | Set Secure on session and CSRF cookies; use HTTPS in production                                       | `true`           |
+| DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED     | Enable local administrator password login; set `false` to disable it                                | `true`           |
 | DIRIGENT_OIDC_ENABLED                 | Enable OIDC login                                                                                    | `false`          |
 | DIRIGENT_OIDC_CLIENT_ID               | OIDC client identifier (required when enabled)                                                       |                  |
 | DIRIGENT_OIDC_CLIENT_SECRET           | OIDC client secret (required when enabled)                                                           |                  |
@@ -212,6 +215,8 @@ docker exec -it dirigent-app java -jar /app/app.jar --spring.profiles.active=pro
 ```
 
 There is no public local-account registration or default password. Additional local administrators can be created with the same command. Configure OIDC using the `DIRIGENT_OIDC_*` environment variables shown in the Compose example. The issuer URI must use HTTPS. Register `https://<dirigent-host>/login/oauth2/code/dirigent` as the provider callback URL. Any user successfully authenticated by that issuer can sign in and receives administrator access; there is no per-user OIDC CLI provisioning. To restrict access, configure `DIRIGENT_OIDC_REQUIRED_GROUP` and ensure the provider emits that group in the configured claim. Retain a local administrator for recovery.
+
+Set `DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED=false` to disable local password login. Configure and verify OIDC first to retain browser access. This setting does not delete local accounts, revoke existing sessions, disable machine tokens, or prevent local account CLI management. To recover local browser access, set it back to `true` and restart the service.
 
 Reset a local account password or delete a local account with these interactive CLI operations:
 
@@ -367,7 +372,7 @@ Gitea must send `Authorization: Bearer <token>` with a token granted the `webhoo
 - `POST /api/v1/auth/login` accepts form fields `username` and `password` and establishes a browser session. Fetch `GET /api/v1/auth/csrf` first; send the returned cookie/header pair on state-changing browser requests.
 - `GET /api/v1/auth/me` returns the current authenticated identity.
 - `POST /api/v1/auth/logout` ends the browser session.
-- `GET /api/v1/auth/options` reports whether OIDC is configured.
+- `GET /api/v1/auth/options` reports whether local login and OIDC are enabled.
 - `GET /api/v1/auth/tokens` lists token metadata. `POST /api/v1/auth/tokens` issues a token and returns the secret once. `DELETE /api/v1/auth/tokens/{id}` revokes it. These management endpoints require a human administrator session.
 - Machine tokens use `Authorization: Bearer <token>` and are limited to their selected permissions. They do not create browser sessions.
 

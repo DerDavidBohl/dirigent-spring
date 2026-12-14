@@ -18,7 +18,7 @@ describe('AuthService', () => {
   function initialize(meResponse: 'user' | 'denied') {
     auth.initialize().subscribe();
     http.expectOne('api/v1/auth/csrf').flush('');
-    http.expectOne('api/v1/auth/options').flush({oidcEnabled: true, oidcLoginPath: '/oauth2/authorization/idp'});
+    http.expectOne('api/v1/auth/options').flush({oidcEnabled: true, oidcLoginPath: '/oauth2/authorization/idp', localLoginEnabled: false});
     const me = http.expectOne('api/v1/auth/me');
     if (meResponse === 'user') {
       me.flush({username: 'ada', apiToken: false});

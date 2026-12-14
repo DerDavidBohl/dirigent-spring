@@ -50,6 +50,7 @@ export interface AuthenticatedUser {
 export interface AuthOptions {
   oidcEnabled: boolean;
   oidcLoginPath: string | null;
+  localLoginEnabled: boolean;
 }
 
 export interface MachineToken {

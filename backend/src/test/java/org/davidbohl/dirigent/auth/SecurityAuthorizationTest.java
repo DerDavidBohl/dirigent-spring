@@ -139,6 +139,9 @@ class SecurityAuthorizationTest {
 
     @Test
     void authenticatesLocalAccountsThroughSpringFormLogin() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/options"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.localLoginEnabled").value(true));
         when(localAccountUserDetailsService.loadUserByUsername("operator"))
                 .thenReturn(User.withUsername("operator")
                         .password(passwordEncoder.encode("long-enough-password"))

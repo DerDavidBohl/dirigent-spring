@@ -76,9 +76,11 @@ Dirigent supports browser authentication through either a configured OpenID Conn
 
 **Constraints:** OIDC configuration is optional because local accounts provide standalone operation. OIDC is enabled explicitly and its client ID, client secret, issuer URI, optional scopes, optional required group, and group-claim name are supplied through Dirigent-prefixed configuration values. The issuer must use HTTPS. If no required group is configured, all successfully authenticated identities from the configured issuer are accepted. Local account creation is not available through public registration. Authentication failures must not reveal whether a local username exists.
 
+Operators can disable local password login through environment configuration; it is enabled by default. When disabled, direct password-login requests cannot authenticate, while OIDC, machine tokens, and local account CLI management remain independent. Operators can restore local login by re-enabling it and restarting the service.
+
 **Dependencies:** SEC-005, SEC-007, ADR-007, UX-006
 
-**Verification expectation:** Tests verify local login, configured OIDC login without per-user provisioning, optional group acceptance and rejection, logout/session invalidation, unauthenticated access denial, and CLI local-account creation with interactive secret input.
+**Verification expectation:** Tests verify default local login, rejection of direct local login when disabled, configured OIDC login without per-user provisioning, optional group acceptance and rejection, logout/session invalidation, unauthenticated access denial, and CLI local-account creation with interactive secret input.
 
 ### Service API tokens
 

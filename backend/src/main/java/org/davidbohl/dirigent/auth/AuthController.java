@@ -9,6 +9,7 @@ import org.davidbohl.dirigent.auth.dto.AuthenticatedUserResponse;
 import org.davidbohl.dirigent.auth.dto.MachineTokenCreateRequest;
 import org.davidbohl.dirigent.auth.dto.MachineTokenCreatedResponse;
 import org.davidbohl.dirigent.auth.dto.MachineTokenSummary;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -30,15 +31,18 @@ public class AuthController {
 
     private final MachineTokenService tokenService;
     private final boolean oidcEnabled;
+    private final boolean localLoginEnabled;
 
-    public AuthController(MachineTokenService tokenService, OidcClientProperties oidcClientProperties) {
+    public AuthController(MachineTokenService tokenService, OidcClientProperties oidcClientProperties,
+                          @Value("${dirigent.auth.local-login-enabled:true}") boolean localLoginEnabled) {
         this.tokenService = tokenService;
         this.oidcEnabled = oidcClientProperties.isEnabled();
+        this.localLoginEnabled = localLoginEnabled;
     }
 
     @GetMapping("/options")
     public AuthOptionsResponse getOptions() {
-        return new AuthOptionsResponse(oidcEnabled, oidcEnabled ? "/oauth2/authorization/dirigent" : null);
+        return new AuthOptionsResponse(oidcEnabled, oidcEnabled ? "/oauth2/authorization/dirigent" : null, localLoginEnabled);
     }
 
     @GetMapping("/csrf")
