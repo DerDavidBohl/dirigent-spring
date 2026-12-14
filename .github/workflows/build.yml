@@ -26,6 +26,9 @@ jobs:
       contents: read
     outputs:
       ref: ${{ steps.commit.outputs.sha }}
+      source-ref: ${{ steps.refs.outputs.ref }}
+      branch-tag: ${{ steps.refs.outputs.branch-tag }}
+      version-tag: ${{ steps.refs.outputs.version-tag }}
     steps:
       - name: Resolve checkout ref
         id: refs
@@ -48,6 +51,18 @@ jobs:
           fi
 
           printf 'ref=%s\n' "$REF" >> "$GITHUB_OUTPUT"
+          case "$REF" in
+            refs/heads/*)
+              BRANCH_TAG=$(printf '%s' "${REF#refs/heads/}" | sed -E 's/[^a-zA-Z0-9._-]+/-/g')
+              printf 'branch-tag=%s\n' "$BRANCH_TAG" >> "$GITHUB_OUTPUT"
+              ;;
+            refs/tags/*)
+              VERSION_TAG=${REF#refs/tags/}
+              if [[ "$VERSION_TAG" =~ ^[a-zA-Z0-9.+_-]+$ ]]; then
+                printf 'version-tag=%s\n' "$VERSION_TAG" >> "$GITHUB_OUTPUT"
+              fi
+              ;;
+          esac
 
       - name: Checkout resolved ref
         uses: actions/checkout@v7
@@ -94,7 +109,9 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          context: git
+          context: workflow
+          labels: |
+            org.opencontainers.image.revision=${{ needs.test.outputs.ref }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
@@ -144,14 +161,17 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          context: git
+          context: workflow
+          labels: |
+            org.opencontainers.image.revision=${{ needs.test.outputs.ref }}
           tags: |
-            type=ref,event=branch
+            type=ref,event=branch,enable=${{ github.event_name != 'repository_dispatch' }}
             type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}.{{patch}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            type=raw,value=${{ needs.test.outputs.branch-tag }},enable=${{ github.event_name == 'repository_dispatch' && startsWith(needs.test.outputs.source-ref, 'refs/heads/') }}
+            type=semver,pattern={{version}},value=${{ needs.test.outputs.version-tag }}
+            type=semver,pattern={{major}}.{{minor}}.{{patch}},value=${{ needs.test.outputs.version-tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.test.outputs.version-tag }}
+            type=semver,pattern={{major}},value=${{ needs.test.outputs.version-tag }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

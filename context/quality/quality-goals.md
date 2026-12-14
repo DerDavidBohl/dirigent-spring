@@ -54,7 +54,7 @@ The backend suite covers process invocation, registry authentication/properties/
 
 **Dependencies:** QUA-001, QUA-002, QUA-003, COD-002, SEC-006, QUA-013
 
-**Verification expectation:** Pull-request and image-build workflows run `make test` against the same resolved ref that is built; the image job depends on successful tests. The manual publish job runs `make test` before committing version changes or creating a tag. The default suite passes without public registry access or a local Docker daemon.
+**Verification expectation:** Pull-request and image-build workflows run `make test` against the same resolved ref that is built; the image job depends on successful tests. Image tags identify the resolved branch, pull request, or release tag, including repository-dispatch targets, and image revision metadata identifies the tested commit even for detached checkouts. The manual publish job runs `make test` before committing version changes or creating a tag. The default suite passes without public registry access or a local Docker daemon.
 
 ### Authentication and authorization behavior is covered by focused tests
 
