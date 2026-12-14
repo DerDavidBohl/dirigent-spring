@@ -180,11 +180,11 @@ Workflow dispatch inputs and repository-dispatch payloads are untrusted data. Th
 
 **Rationale:** CI workflows can hold repository write credentials, signing material, and package-publishing access. Unsafe input handling or unnecessarily broad permissions can turn a workflow trigger into credential exposure or unauthorized publication.
 
-**Constraints:** Repository settings and branch protections remain part of the trust boundary. Pull-request validation must remain available without write-capable credentials. Release credentials are maintained as protected repository secrets and must be scoped to the repository operations they require.
+**Constraints:** Repository settings and branch protections remain part of the trust boundary. Pull-request validation must remain available without write-capable credentials. Release credentials are maintained as protected repository secrets and must be scoped to the repository operations they require. Repository automation must not automatically synchronize branches.
 
 **Dependencies:** SEC-006, SEC-011, QUA-004
 
-**Verification expectation:** Review confirms untrusted values are validated before use, are not interpolated into shell programs, and write permissions are limited to publishing or branch-synchronization jobs. Pull-request jobs have read-only repository permissions and no publication credentials.
+**Verification expectation:** Review confirms untrusted values are validated before use, are not interpolated into shell programs, and write permissions are limited to jobs requiring them. Pull-request jobs have read-only repository permissions and no publication credentials. Repository workflows do not automatically synchronize branches.
 
 ### Federation credentials and outbound requests are constrained
 
