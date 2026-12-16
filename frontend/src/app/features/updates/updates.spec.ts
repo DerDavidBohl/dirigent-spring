@@ -2,14 +2,15 @@ import {TestBed} from '@angular/core/testing';
 import {signal} from '@angular/core';
 import {Observable, of, throwError} from 'rxjs';
 import {DeploymentUpdatesApi} from '../../core/api/deployment-updates-api';
-import {DeploymentUpdate} from '../../core/api/models';
+import {DeploymentUpdate, DeploymentUpdateCheckStatus} from '../../core/api/models';
 import {FederationDirectory} from '../../core/federation/federation-directory';
 import {FederationTarget} from '../../core/federation/federation-target';
 import {Updates} from './updates';
 
 describe('Updates', () => {
   const list = vi.fn<() => Observable<DeploymentUpdate[]>>();
-  const check = vi.fn<() => Observable<void>>();
+  const check = vi.fn<() => Observable<DeploymentUpdateCheckStatus>>();
+  const checkStatus = vi.fn<() => Observable<DeploymentUpdateCheckStatus>>();
   const apply = vi.fn<(update: DeploymentUpdate) => Observable<void>>();
 
   const update: DeploymentUpdate = {
@@ -19,10 +20,11 @@ describe('Updates', () => {
 
   function render(rows: DeploymentUpdate[] = [update]) {
     list.mockReturnValue(of(rows));
-    check.mockReturnValue(of(undefined));
+    check.mockReturnValue(of({running: false}));
+    checkStatus.mockReturnValue(of({running: false}));
     apply.mockReturnValue(of(undefined));
     TestBed.configureTestingModule({providers: [
-      {provide: DeploymentUpdatesApi, useValue: {list, check, apply}},
+      {provide: DeploymentUpdatesApi, useValue: {list, check, checkStatus, apply}},
       {provide: FederationDirectory, useValue: {instances: signal([
         {id: 'office', instanceName: 'Office', available: true, deployments: [], error: ''}
       ])}}
@@ -64,12 +66,33 @@ describe('Updates', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
-  it('applies the selected service update and refreshes its retained outcome', () => {
+  it('keeps the check button disabled until the active scan completes', () => {
     const {fixture, el} = render();
+    check.mockReturnValue(of({running: true}));
+    checkStatus.mockReturnValueOnce(of({running: true})).mockReturnValueOnce(of({running: false}));
+    const button = el.querySelector('[data-testid=check-updates]') as HTMLButtonElement;
+
+    button.click();
+    fixture.detectChanges();
+    expect(button.disabled).toBe(true);
+
+    vi.advanceTimersByTime(500);
+    fixture.detectChanges();
+    expect(button.disabled).toBe(false);
+  });
+
+  it('removes a successfully applied update from the list', () => {
+    const {fixture, el} = render();
+    apply.mockImplementation(() => {
+      list.mockReturnValue(of([]));
+      return of(undefined);
+    });
     (el.querySelector('[data-testid=apply-update]') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(apply).toHaveBeenCalledWith(update);
     expect(list).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('[data-testid=update-row]')).toBeNull();
+    expect(el.querySelector('[data-testid=no-updates]')).not.toBeNull();
   });
 
   it('shows the empty state', () => {

@@ -69,6 +69,11 @@ public class FederationController {
         return forward(id, HttpMethod.GET, "/api/v1/deployment-updates", null, null);
     }
 
+    @GetMapping("/instances/{id}/deployment-updates/check/status")
+    public ResponseEntity<String> getDeploymentUpdateCheckStatus(@PathVariable String id) {
+        return forward(id, HttpMethod.GET, "/api/v1/deployment-updates/check/status", null, null);
+    }
+
     @PostMapping("/instances/{id}/deployment-updates/check")
     public ResponseEntity<String> checkDeploymentUpdates(@PathVariable String id) {
         return forward(id, HttpMethod.POST, "/api/v1/deployment-updates/check", null, null, "check-updates");

@@ -48,6 +48,8 @@ class DeploymentUpdateApplyServiceTest {
         assertEquals(DeploymentUpdateEntity.Status.SUCCEEDED, update.getStatus());
         assertEquals("Image update applied", update.getMessage());
         assertFalse(update.isRunning());
+        verify(repository).delete(update);
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(update);
         verify(notificationService).sendNotice("Image update applied: api/web", "example.test/app:latest");
     }
 
@@ -57,6 +59,18 @@ class DeploymentUpdateApplyServiceTest {
 
         assertEquals(TransactionPhase.AFTER_COMMIT,
                 listener.getAnnotation(TransactionalEventListener.class).phase());
+    }
+
+    @Test
+    void deletesSuccessfulUpdatesFromPersistence() {
+        DeploymentUpdateEntity update = runningUpdate();
+        when(repository.findById(update.getId())).thenReturn(Optional.of(update));
+        when(deploymentsService.runCommandForDeployment(eq("api"), any()))
+                .thenReturn(new ProcessResult(0, "", ""));
+
+        service.apply(update.getId());
+
+        verify(repository).delete(update);
     }
 
     @Test

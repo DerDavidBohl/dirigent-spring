@@ -14,4 +14,6 @@ public interface DeploymentUpdateRepository extends ListCrudRepository<Deploymen
             String deploymentName, String service, String image);
 
     void deleteAllByIsRunning(boolean isRunning);
+
+    void deleteAllByStatus(DeploymentUpdateEntity.Status status);
 }

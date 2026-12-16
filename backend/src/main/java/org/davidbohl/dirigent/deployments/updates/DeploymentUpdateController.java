@@ -3,6 +3,7 @@ package org.davidbohl.dirigent.deployments.updates;
 import java.util.List;
 
 import org.davidbohl.dirigent.deployments.updates.dto.DeploymentUpdateDto;
+import org.davidbohl.dirigent.deployments.updates.dto.DeploymentUpdateCheckStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.annotation.Secured;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,11 +30,17 @@ public class DeploymentUpdateController {
         return service.getDeploymentUpdates();
     }
 
+    @GetMapping("/check/status")
+    @Secured({"ROLE_ADMIN", "SCOPE_updates:read"})
+    public DeploymentUpdateCheckStatus getCheckStatus() {
+        return service.getCheckStatus();
+    }
+
     @PostMapping("/check")
     @Secured({"ROLE_ADMIN", "SCOPE_updates:write"})
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void checkForUpdates() {
-        service.requestScan();
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public DeploymentUpdateCheckStatus checkForUpdates() {
+        return new DeploymentUpdateCheckStatus(service.requestScan());
     }
 
     @PostMapping("/run")

@@ -1,7 +1,7 @@
 import {Injectable, inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Observable} from 'rxjs';
-import {DeploymentUpdate} from './models';
+import {DeploymentUpdate, DeploymentUpdateCheckStatus} from './models';
 import {FederationTarget} from '../federation/federation-target';
 
 @Injectable({providedIn: 'root'})
@@ -13,8 +13,12 @@ export class DeploymentUpdatesApi {
     return this.http.get<DeploymentUpdate[]>(this.target.apiPath('/deployment-updates'));
   }
 
-  check(): Observable<void> {
-    return this.http.post<void>(this.target.apiPath('/deployment-updates/check'), {});
+  check(): Observable<DeploymentUpdateCheckStatus> {
+    return this.http.post<DeploymentUpdateCheckStatus>(this.target.apiPath('/deployment-updates/check'), {});
+  }
+
+  checkStatus(): Observable<DeploymentUpdateCheckStatus> {
+    return this.http.get<DeploymentUpdateCheckStatus>(this.target.apiPath('/deployment-updates/check/status'));
   }
 
   apply(update: DeploymentUpdate): Observable<void> {

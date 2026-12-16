@@ -132,7 +132,7 @@ When federation is configured, operators can select the local instance or a conf
 
 **ID: UX-011**
 
-The Updates page at `/updates` lists discovered image updates for the selected instance with deployment, service, image, and operation status. By default, Dirigent automatically downloads discovered images; the page distinguishes images that are available, pulling, pulled, and pull-failed. Operators can request a discovery scan and explicitly apply an update to its selected service. Applying recreates the service; automatic pulling alone does not affect running containers. The page shows applying, succeeded, and failed states, with final operation outcomes and actionable errors. The dashboard shows pending updates and links to the Updates page. Update data follows the selected instance and cannot display stale results after switching instances.
+The Updates page at `/updates` lists discovered image updates for the selected instance with deployment, service, image, and operation status. By default, Dirigent automatically downloads discovered images; the page distinguishes images that are available, pulling, pulled, and pull-failed. Operators can request a discovery scan and explicitly apply an update to its selected service. The Check for updates button remains disabled while the selected instance reports an active scan, including after the command acknowledgment returns. Applying recreates the service; automatic pulling alone does not affect running containers. Successfully applied updates disappear from the page; failed apply outcomes remain visible with actionable errors. The dashboard shows pending updates and links to the Updates page. Update data follows the selected instance and cannot display stale results after switching instances.
 
 **Rationale:** Operators need to evaluate and explicitly apply newer images without changing deployment repository configuration, while retaining clear feedback about each action.
 
@@ -140,7 +140,7 @@ The Updates page at `/updates` lists discovered image updates for the selected i
 
 **Dependencies:** REQ-006, REQ-011, REQ-015, REQ-019, REQ-020, UX-005, UX-007, UX-009
 
-**Verification expectation:** Frontend tests cover listing, pull status, scan/apply actions, pending and final outcomes, errors, polling, selected-instance refresh/invalidation, dashboard navigation, and scope-aware API behavior.
+**Verification expectation:** Frontend tests cover listing, pull status, scan-button disabled state while the selected instance reports a scan, apply actions, success removal, retained failures, errors, polling, selected-instance refresh/invalidation, dashboard navigation, and scope-aware API behavior.
 
 ### Operators can recover and verify a 4.0 upgrade without exposing values
 

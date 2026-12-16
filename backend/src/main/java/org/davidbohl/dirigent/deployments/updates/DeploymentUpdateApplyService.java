@@ -82,6 +82,10 @@ public class DeploymentUpdateApplyService {
         update.setStatus(status);
         update.setMessage(message);
         update.setUpdatedAt(Instant.now());
-        repository.save(update);
+        if (status == DeploymentUpdateEntity.Status.SUCCEEDED) {
+            repository.delete(update);
+        } else {
+            repository.save(update);
+        }
     }
 }

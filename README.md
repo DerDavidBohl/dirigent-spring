@@ -396,7 +396,8 @@ Gitea must send `Authorization: Bearer <token>` with a token granted the `webhoo
 ### Image updates
 
 - `GET /api/v1/deployment-updates` lists update candidates and retained operation outcomes; it requires `updates:read` or an administrator session.
-- `POST /api/v1/deployment-updates/check` requests discovery; `POST /api/v1/deployment-updates/run` applies the selected deployment/service/image. Both require `updates:write` or an administrator session and return an empty acknowledgment. Poll the list endpoint for running and final status.
+- `POST /api/v1/deployment-updates/check` requests discovery and returns whether a scan is running; `GET /api/v1/deployment-updates/check/status` reads that state. Both require the update write/read scope respectively, or an administrator session. Only one scan runs at a time.
+- `POST /api/v1/deployment-updates/run` applies the selected deployment/service/image and returns an empty acknowledgment. Poll the list endpoint for running and final status; successful updates are removed, while failures remain visible.
 - Federation exposes these operations under `/api/v1/federation/instances/{id}/deployment-updates`; the remote token must hold the matching update scope.
 
 ### Native HTTPS and certificates

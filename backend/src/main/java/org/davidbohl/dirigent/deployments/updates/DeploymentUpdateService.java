@@ -4,15 +4,18 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.TimeUnit;
 
 import org.davidbohl.dirigent.deployments.config.DeploymentsConfigurationProvider;
 import org.davidbohl.dirigent.deployments.config.model.Deployment;
 import org.davidbohl.dirigent.deployments.notification.NotificationService;
 import org.davidbohl.dirigent.deployments.updates.dto.DeploymentUpdateDto;
+import org.davidbohl.dirigent.deployments.updates.dto.DeploymentUpdateCheckStatus;
 import org.davidbohl.dirigent.deployments.updates.entity.DeploymentUpdateEntity;
 import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdateApplyRequestedEvent;
 import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdatePullRequestedEvent;
+import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdateScanRequestedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.ContextRefreshedEvent;
@@ -33,6 +36,7 @@ public class DeploymentUpdateService {
     private final DeploymentsConfigurationProvider configurationProvider;
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
+    private final AtomicBoolean scanRunning = new AtomicBoolean();
 
     @Value("${dirigent.updates.disabled:false}")
     private boolean updatesDisabled;
@@ -50,17 +54,42 @@ public class DeploymentUpdateService {
         this.eventPublisher = eventPublisher;
     }
 
-    @Async
     @Scheduled(fixedRateString = "${dirigent.update.rate:3}", timeUnit = TimeUnit.HOURS)
     public void runScheduledScan() {
         requestScan();
     }
 
-    @Async
-    public void requestScan() {
+    public boolean requestScan() {
         if (updatesDisabled) {
-            return;
+            return false;
         }
+        if (!scanRunning.compareAndSet(false, true)) {
+            return true;
+        }
+        try {
+            eventPublisher.publishEvent(new DeploymentUpdateScanRequestedEvent(this));
+        } catch (RuntimeException exception) {
+            scanRunning.set(false);
+            throw exception;
+        }
+        return true;
+    }
+
+    public DeploymentUpdateCheckStatus getCheckStatus() {
+        return new DeploymentUpdateCheckStatus(scanRunning.get());
+    }
+
+    @Async
+    @EventListener
+    public void scanRequested(DeploymentUpdateScanRequestedEvent event) {
+        try {
+            scanConfiguredDeployments();
+        } finally {
+            scanRunning.set(false);
+        }
+    }
+
+    private void scanConfiguredDeployments() {
         List<Deployment> deployments;
         try {
             deployments = configurationProvider.getConfiguration().deployments();
@@ -101,6 +130,7 @@ public class DeploymentUpdateService {
     @EventListener(ContextRefreshedEvent.class)
     @Transactional
     public void markInterruptedUpdatesFailed() {
+        repository.deleteAllByStatus(DeploymentUpdateEntity.Status.SUCCEEDED);
         for (DeploymentUpdateEntity update : repository.findAll()) {
             if (update.isRunning()) {
                 update.setRunning(false);
@@ -125,6 +155,11 @@ public class DeploymentUpdateService {
             currentCandidates.add(key);
             List<DeploymentUpdateEntity> updates = repository.findAllByDeploymentNameAndServiceAndImage(
                     candidate.deploymentName(), candidate.service(), candidate.image());
+                if (!updates.isEmpty() && updates.stream()
+                    .allMatch(update -> update.getStatus() == DeploymentUpdateEntity.Status.SUCCEEDED)) {
+                repository.deleteAll(updates);
+                updates = List.of();
+                }
             if (updates.isEmpty()) {
                 DeploymentUpdateEntity update = new DeploymentUpdateEntity();
                 update.setDeploymentName(candidate.deploymentName());
@@ -139,15 +174,6 @@ public class DeploymentUpdateService {
                 notificationService.sendNotice(
                     "Image update available: " + candidate.deploymentName() + "/" + candidate.service(),
                     candidate.image());
-            } else {
-                for (DeploymentUpdateEntity update : updates) {
-                    if (update.getStatus() == DeploymentUpdateEntity.Status.SUCCEEDED) {
-                        update.setStatus(DeploymentUpdateEntity.Status.DISCOVERED);
-                        update.setMessage("A newer image is still available");
-                        update.setUpdatedAt(Instant.now());
-                        repository.save(update);
-                    }
-                }
             }
             if (autoPullEnabled) {
                 updates.stream()

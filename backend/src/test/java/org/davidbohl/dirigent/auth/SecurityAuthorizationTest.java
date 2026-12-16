@@ -23,6 +23,7 @@ import org.davidbohl.dirigent.auth.dto.MachineTokenSummary;
 import org.davidbohl.dirigent.deployments.management.GiteaDeploymentsController;
 import org.davidbohl.dirigent.deployments.updates.DeploymentUpdateController;
 import org.davidbohl.dirigent.deployments.updates.DeploymentUpdateService;
+import org.davidbohl.dirigent.deployments.updates.dto.DeploymentUpdateCheckStatus;
 import org.davidbohl.dirigent.federation.FederationController;
 import org.davidbohl.dirigent.federation.FederationService;
 import org.davidbohl.dirigent.federation.FederatedInstance;
@@ -201,6 +202,8 @@ class SecurityAuthorizationTest {
     @Test
     void updateRoutesRequireDedicatedReadAndWriteScopes() throws Exception {
         when(deploymentUpdateService.getDeploymentUpdates()).thenReturn(List.of());
+                when(deploymentUpdateService.getCheckStatus()).thenReturn(new DeploymentUpdateCheckStatus(true));
+                when(deploymentUpdateService.requestScan()).thenReturn(true);
 
         mockMvc.perform(get("/api/v1/deployment-updates")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
@@ -212,11 +215,18 @@ class SecurityAuthorizationTest {
                                 .user("reader").authorities(new SimpleGrantedAuthority("SCOPE_deployments:read"))))
                 .andExpect(status().isForbidden());
 
+        mockMvc.perform(get("/api/v1/deployment-updates/check/status")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("reader").authorities(new SimpleGrantedAuthority("SCOPE_updates:read"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.running").value(true));
+
         mockMvc.perform(post("/api/v1/deployment-updates/check")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .user("writer").authorities(new SimpleGrantedAuthority("SCOPE_updates:write")))
                         .with(csrf()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.running").value(true));
 
         mockMvc.perform(post("/api/v1/deployment-updates/check")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors

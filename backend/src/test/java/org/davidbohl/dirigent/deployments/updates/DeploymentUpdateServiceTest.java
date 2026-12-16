@@ -2,6 +2,7 @@ package org.davidbohl.dirigent.deployments.updates;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,9 +15,11 @@ import org.davidbohl.dirigent.deployments.config.model.Deployment;
 import org.davidbohl.dirigent.deployments.config.model.DeploynentConfiguration;
 import org.davidbohl.dirigent.deployments.notification.NotificationService;
 import org.davidbohl.dirigent.deployments.updates.dto.DeploymentUpdateDto;
+import org.davidbohl.dirigent.deployments.updates.dto.DeploymentUpdateCheckStatus;
 import org.davidbohl.dirigent.deployments.updates.entity.DeploymentUpdateEntity;
 import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdateApplyRequestedEvent;
 import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdatePullRequestedEvent;
+import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdateScanRequestedEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,7 +51,7 @@ class DeploymentUpdateServiceTest {
                 .thenReturn(List.of());
         when(repository.findAllByDeploymentName("api")).thenReturn(List.of());
 
-        service.requestScan();
+        service.scanRequested(new DeploymentUpdateScanRequestedEvent(this));
 
         var saved = org.mockito.ArgumentCaptor.forClass(DeploymentUpdateEntity.class);
         verify(repository).save(saved.capture());
@@ -71,7 +74,7 @@ class DeploymentUpdateServiceTest {
                         return update;
                 });
 
-                service.requestScan();
+                service.scanRequested(new DeploymentUpdateScanRequestedEvent(this));
 
                 var saved = org.mockito.ArgumentCaptor.forClass(DeploymentUpdateEntity.class);
                 verify(repository, org.mockito.Mockito.times(2)).save(saved.capture());
@@ -93,7 +96,7 @@ class DeploymentUpdateServiceTest {
                 when(repository.findAllByDeploymentNameAndServiceAndImage("api", "web", "example.test/app:latest"))
                                 .thenReturn(List.of());
 
-                service.requestScan();
+                service.scanRequested(new DeploymentUpdateScanRequestedEvent(this));
 
                 org.mockito.Mockito.verify(eventPublisher, org.mockito.Mockito.never())
                         .publishEvent(org.mockito.ArgumentMatchers.any(DeploymentUpdatePullRequestedEvent.class));
@@ -104,9 +107,34 @@ class DeploymentUpdateServiceTest {
         when(configurationProvider.getConfiguration()).thenReturn(new DeploynentConfiguration(List.of(deployment), true));
         when(discovery.scan(deployment)).thenReturn(new DockerImageUpdateDiscovery.ScanResult(List.of(), false));
 
-        service.requestScan();
+        service.scanRequested(new DeploymentUpdateScanRequestedEvent(this));
 
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).findAllByDeploymentName("api");
+    }
+
+    @Test
+    void admitsOnlyOneScanAndReportsItsRunningState() {
+        assertTrue(service.requestScan());
+        assertEquals(new DeploymentUpdateCheckStatus(true), service.getCheckStatus());
+        assertTrue(service.requestScan());
+        verify(eventPublisher, org.mockito.Mockito.times(1))
+                                .publishEvent(org.mockito.ArgumentMatchers.any(DeploymentUpdateScanRequestedEvent.class));
+        }
+
+        @Test
+        void clearsScanRunningStatusAfterScanCompletes() {
+                when(configurationProvider.getConfiguration()).thenReturn(new DeploynentConfiguration(List.of(), true));
+
+                service.scanRequested(new DeploymentUpdateScanRequestedEvent(this));
+
+                assertEquals(new DeploymentUpdateCheckStatus(false), service.getCheckStatus());
+    }
+
+    @Test
+    void removesStaleSuccessfulRowsAtStartup() {
+        service.markInterruptedUpdatesFailed();
+
+        verify(repository).deleteAllByStatus(DeploymentUpdateEntity.Status.SUCCEEDED);
     }
 
     @Test
@@ -120,7 +148,7 @@ class DeploymentUpdateServiceTest {
         when(discovery.scan(deployment)).thenReturn(new DockerImageUpdateDiscovery.ScanResult(List.of(), true));
         when(repository.findAllByDeploymentName("api")).thenReturn(List.of(stale));
 
-        service.requestScan();
+        service.scanRequested(new DeploymentUpdateScanRequestedEvent(this));
 
         verify(repository).delete(stale);
     }
@@ -139,11 +167,12 @@ class DeploymentUpdateServiceTest {
                 when(repository.findAllByDeploymentNameAndServiceAndImage("api", "web", "example.test/app:latest"))
                                 .thenReturn(List.of(completed));
 
-                service.requestScan();
+                service.scanRequested(new DeploymentUpdateScanRequestedEvent(this));
 
-                assertEquals(DeploymentUpdateEntity.Status.DISCOVERED, completed.getStatus());
-                assertEquals("A newer image is still available", completed.getMessage());
-                verify(repository).save(completed);
+                verify(repository).deleteAll(List.of(completed));
+                var saved = org.mockito.ArgumentCaptor.forClass(DeploymentUpdateEntity.class);
+                verify(repository).save(saved.capture());
+                assertEquals(DeploymentUpdateEntity.Status.DISCOVERED, saved.getValue().getStatus());
         }
 
     @Test

@@ -8,7 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.io.File;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -42,9 +42,8 @@ class DeploymentUpdatePullServiceTest {
 
         service.pull(update.getId());
 
-        var command = org.mockito.ArgumentCaptor.forClass(java.util.List.class);
-        verify(deploymentsService).runCommandForDeployment(eq("api"), command.capture());
-        assertEquals(java.util.List.of("docker", "compose", "pull", "web"), command.getValue());
+        verify(deploymentsService).runCommandForDeployment(eq("api"),
+            eq(List.of("docker", "compose", "pull", "web")));
         assertEquals(DeploymentUpdateEntity.Status.PULLED, update.getStatus());
         assertEquals("Image downloaded; apply when ready", update.getMessage());
         assertFalse(update.isRunning());

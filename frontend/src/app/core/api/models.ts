@@ -14,6 +14,10 @@ export interface DeploymentUpdate {
   message: string | null;
 }
 
+export interface DeploymentUpdateCheckStatus {
+  running: boolean;
+}
+
 export interface Secret {
   key: string | null;
   value: string | null;

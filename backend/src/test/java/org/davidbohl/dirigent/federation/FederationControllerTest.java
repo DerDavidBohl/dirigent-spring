@@ -88,15 +88,18 @@ class FederationControllerTest {
         FederationService service = mock(FederationService.class);
         when(service.forward("office", HttpMethod.GET, "/api/v1/deployment-updates", null, null))
             .thenReturn(new FederationRemoteClient.RemoteResponse(200, "[]"));
+        when(service.forward("office", HttpMethod.GET, "/api/v1/deployment-updates/check/status", null, null))
+            .thenReturn(new FederationRemoteClient.RemoteResponse(200, "{\"running\":true}"));
         when(service.forward("office", HttpMethod.POST, "/api/v1/deployment-updates/check", null, null))
-            .thenReturn(new FederationRemoteClient.RemoteResponse(204, ""));
+            .thenReturn(new FederationRemoteClient.RemoteResponse(202, "{\"running\":true}"));
         when(service.forward("office", HttpMethod.POST, "/api/v1/deployment-updates/run", null, update))
             .thenReturn(new FederationRemoteClient.RemoteResponse(204, ""));
 
         FederationController controller = new FederationController(service);
 
         assertEquals("[]", controller.getDeploymentUpdates("office").getBody());
-        assertEquals(204, controller.checkDeploymentUpdates("office").getStatusCode().value());
+        assertEquals("{\"running\":true}", controller.getDeploymentUpdateCheckStatus("office").getBody());
+        assertEquals(202, controller.checkDeploymentUpdates("office").getStatusCode().value());
         assertEquals(204, controller.applyDeploymentUpdate("office", update).getStatusCode().value());
         verify(service).forward("office", HttpMethod.POST, "/api/v1/deployment-updates/run", null, update);
         }

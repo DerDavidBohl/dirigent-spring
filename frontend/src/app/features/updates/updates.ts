@@ -1,6 +1,6 @@
 import {ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {Observable} from 'rxjs';
+import {Observable, filter, interval, startWith, switchMap, take, timeout} from 'rxjs';
 import {DeploymentUpdatesApi} from '../../core/api/deployment-updates-api';
 import {DeploymentUpdate} from '../../core/api/models';
 import {FederationDirectory} from '../../core/federation/federation-directory';
@@ -21,7 +21,7 @@ import {StatusLine} from '../../ui/status-line';
     <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-lg font-semibold">Available updates</h2>
       <button type="button" class="rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
-              data-testid="check-updates" [disabled]="busy() !== ''" (click)="check()">
+              data-testid="check-updates" [disabled]="busy() !== '' || scanStatus.data()?.running === true" (click)="check()">
         {{ busy() === 'check' ? 'Checking…' : 'Check for updates' }}
       </button>
     </div>
@@ -80,6 +80,7 @@ export class Updates {
     return this.directory.instances().find(instance => instance.id === id)?.instanceName ?? id;
   });
   protected readonly updates = polledResource(() => this.api.list(), 2000, this.target.selectionChanges);
+  protected readonly scanStatus = polledResource(() => this.api.checkStatus(), 500, this.target.selectionChanges);
   protected readonly error = signal('');
   protected readonly busy = signal('');
   private selectionGeneration = 0;
@@ -93,7 +94,51 @@ export class Updates {
   }
 
   protected check(): void {
-    this.runAction('check', () => this.api.check());
+    if (this.busy() !== '' || this.scanStatus.data()?.running) {
+      return;
+    }
+    const generation = this.selectionGeneration;
+    this.busy.set('check');
+    this.error.set('');
+    this.api.check().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: status => {
+        if (generation !== this.selectionGeneration) {
+          return;
+        }
+        if (!status.running) {
+          this.finishCheck();
+          return;
+        }
+        interval(500).pipe(
+          startWith(0),
+          switchMap(() => this.api.checkStatus()),
+          filter(currentStatus => !currentStatus.running),
+          take(1),
+          timeout({first: 120_000}),
+          takeUntilDestroyed(this.destroyRef)
+        ).subscribe({
+          next: () => {
+            if (generation === this.selectionGeneration) {
+              this.finishCheck();
+            }
+          },
+          error: () => {
+            if (generation === this.selectionGeneration) {
+              this.busy.set('');
+              this.error.set('Could not confirm that the image update scan completed.');
+              this.scanStatus.refresh();
+            }
+          }
+        });
+      },
+      error: () => {
+        if (generation !== this.selectionGeneration) {
+          return;
+        }
+        this.busy.set('');
+        this.error.set('Could not check for image updates.');
+      }
+    });
   }
 
   protected apply(update: DeploymentUpdate): void {
@@ -137,5 +182,11 @@ export class Updates {
         this.error.set(action === 'check' ? 'Could not check for image updates.' : 'Could not apply the image update.');
       }
     });
+  }
+
+  private finishCheck(): void {
+    this.busy.set('');
+    this.scanStatus.refresh();
+    this.updates.refresh();
   }
 }

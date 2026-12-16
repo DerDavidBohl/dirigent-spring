@@ -236,16 +236,19 @@ class FederationRemoteClientTest {
             FederationRemoteClient client = new FederationRemoteClient(httpClient, new ObjectMapper());
 
             client.forward(instance, HttpMethod.GET, "/api/v1/deployment-updates", null, null);
+            client.forward(instance, HttpMethod.GET, "/api/v1/deployment-updates/check/status", null, null);
             client.forward(instance, HttpMethod.POST, "/api/v1/deployment-updates/check", null, null);
             client.forward(instance, HttpMethod.POST, "/api/v1/deployment-updates/run", null,
                 java.util.Map.of("deploymentName", "api", "service", "web", "image", "example/app:latest"));
 
             var requests = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
-            verify(httpClient, org.mockito.Mockito.times(3))
+            verify(httpClient, org.mockito.Mockito.times(4))
                 .send(requests.capture(), any(HttpResponse.BodyHandler.class));
-            assertEquals(java.util.List.of("GET", "POST", "POST"),
+            assertEquals(java.util.List.of("GET", "GET", "POST", "POST"),
                 requests.getAllValues().stream().map(HttpRequest::method).toList());
+            assertEquals(URI.create("https://remote.example/api/v1/deployment-updates/check/status"),
+                requests.getAllValues().get(1).uri());
             assertEquals(URI.create("https://remote.example/api/v1/deployment-updates/run"),
-                requests.getAllValues().get(2).uri());
+                requests.getAllValues().get(3).uri());
             }
 }
