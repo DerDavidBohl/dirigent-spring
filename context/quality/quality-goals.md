@@ -12,7 +12,7 @@ The system behaves predictably when handling deployment lifecycle actions, priva
 
 **Dependencies:** REQ-001, REQ-002, REQ-006, ADR-001
 
-**Verification expectation:** Tests cover deployment process invocation, private-registry authentication for deployment and automatic image pulls, automatic-pull enable/disable behavior, no container recreation during pull, apply completion from running to terminal state, reconciliation triggers, and failures without relying on a public registry or local Docker daemon.
+**Verification expectation:** Tests cover deployment process invocation, private-registry authentication for deployment and automatic image pulls, automatic-pull enable/disable behavior, no container recreation during pull, apply completion from running to terminal state, reconciliation triggers, and failures without relying on a public registry or local Docker daemon. Caught Docker container-list and registry lookup failures include their exception in warning logs for diagnosis, while exceptions and registry response bodies are not copied into API update messages.
 
 ### Secret and registry handling must minimize accidental exposure
 

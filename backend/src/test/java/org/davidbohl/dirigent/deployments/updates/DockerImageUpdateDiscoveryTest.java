@@ -8,10 +8,14 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.davidbohl.dirigent.deployments.config.model.Deployment;
 import org.davidbohl.dirigent.deployments.updates.model.DockerImageContainer;
 import org.davidbohl.dirigent.deployments.updates.model.DockerImageReference;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 class DockerImageUpdateDiscoveryTest {
 
@@ -49,4 +53,49 @@ class DockerImageUpdateDiscoveryTest {
         assertFalse(result.complete());
         assertTrue(result.updates().isEmpty());
     }
+
+        @Test
+        void logsContainerListingExceptionWithStackTrace() {
+                RuntimeException failure = new IllegalStateException("docker socket unavailable");
+                when(containerSource.findContainers(deployment)).thenThrow(failure);
+                Logger logger = (Logger) LoggerFactory.getLogger(DockerImageUpdateDiscovery.class);
+                ListAppender<ILoggingEvent> appender = new ListAppender<>();
+                appender.start();
+                logger.addAppender(appender);
+                try {
+                        var result = discovery.scan(deployment);
+
+                        assertFalse(result.complete());
+                        assertEquals(1, appender.list.size());
+                            assertEquals(failure.getMessage(), appender.list.getFirst().getThrowableProxy().getMessage());
+                        assertTrue(appender.list.getFirst().getFormattedMessage().contains("deployment api"));
+                } finally {
+                        logger.detachAppender(appender);
+                        appender.stop();
+                }
+        }
+
+        @Test
+        void logsRegistryLookupExceptionWithStackTrace() {
+                RuntimeException failure = new IllegalStateException("registry unavailable");
+                when(containerSource.findContainers(deployment)).thenReturn(List.of(
+                                new DockerImageContainer("web", "example.test/app:latest", "sha256:old")));
+                when(registryClient.getRegistryDigest(DockerImageReference.parse("example.test/app:latest").orElseThrow()))
+                                .thenThrow(failure);
+                Logger logger = (Logger) LoggerFactory.getLogger(DockerImageUpdateDiscovery.class);
+                ListAppender<ILoggingEvent> appender = new ListAppender<>();
+                appender.start();
+                logger.addAppender(appender);
+                try {
+                        var result = discovery.scan(deployment);
+
+                        assertFalse(result.complete());
+                        assertEquals(1, appender.list.size());
+                            assertEquals(failure.getMessage(), appender.list.getFirst().getThrowableProxy().getMessage());
+                        assertTrue(appender.list.getFirst().getFormattedMessage().contains("deployment api service web"));
+                } finally {
+                        logger.detachAppender(appender);
+                        appender.stop();
+                }
+        }
 }

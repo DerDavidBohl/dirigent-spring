@@ -29,7 +29,7 @@ public class DockerImageUpdateDiscovery {
         try {
             containers = containerSource.findContainers(deployment);
         } catch (RuntimeException exception) {
-            log.warn("Could not list containers for deployment {}", deployment.name());
+            log.warn("Could not list containers for deployment {}", deployment.name(), exception);
             return new ScanResult(List.of(), false);
         }
 
@@ -52,7 +52,7 @@ public class DockerImageUpdateDiscovery {
             } catch (RuntimeException exception) {
                 complete = false;
                 log.warn("Could not check registry image for deployment {} service {}",
-                        deployment.name(), container.service());
+                        deployment.name(), container.service(), exception);
             }
         }
         return new ScanResult(new ArrayList<>(candidates.values()), complete);
