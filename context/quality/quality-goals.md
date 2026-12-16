@@ -8,11 +8,11 @@ The system behaves predictably when handling deployment lifecycle actions, priva
 
 **Rationale:** Deployment automation depends on correctness and predictable handling; unclear or flaky behavior undermines self-hosted operations.
 
-**Constraints:** Reliability is constrained by Docker, host configuration, repositories, and registries. A nonzero Compose `up` result marks a deployment failed; stop and reconciliation behavior is defined by REQ-002 and REQ-007. Image-update application must check the Compose result and retain an inspectable final outcome.
+**Constraints:** Reliability is constrained by Docker, host configuration, repositories, and registries. A nonzero Compose `up` result marks a deployment failed; stop and reconciliation behavior is defined by REQ-002 and REQ-007. Automatic image pulls must target only the discovered service, retain pull failures for retry, and never recreate or restart containers. Image-update application must check the Compose result, reliably complete its running state, and retain an inspectable final outcome.
 
 **Dependencies:** REQ-001, REQ-002, REQ-006, ADR-001
 
-**Verification expectation:** Tests cover deployment process invocation, private-registry authentication for deployment pulls, reconciliation triggers, and failures without relying on a public registry or local Docker daemon.
+**Verification expectation:** Tests cover deployment process invocation, private-registry authentication for deployment and automatic image pulls, automatic-pull enable/disable behavior, no container recreation during pull, apply completion from running to terminal state, reconciliation triggers, and failures without relying on a public registry or local Docker daemon.
 
 ### Secret and registry handling must minimize accidental exposure
 

@@ -9,10 +9,13 @@ import java.util.UUID;
 import org.davidbohl.dirigent.deployments.management.DeploymentsService;
 import org.davidbohl.dirigent.deployments.notification.NotificationService;
 import org.davidbohl.dirigent.deployments.updates.entity.DeploymentUpdateEntity;
+import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdateApplyRequestedEvent;
 import org.davidbohl.dirigent.utility.process.ProcessResult;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +41,12 @@ public class DeploymentUpdateApplyService {
     }
 
     @Async
-    public void apply(UUID id) {
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void apply(DeploymentUpdateApplyRequestedEvent event) {
+        apply(event.updateId());
+    }
+
+    void apply(UUID id) {
         DeploymentUpdateEntity update = repository.findById(id).orElse(null);
         if (update == null || !update.isRunning()) {
             return;

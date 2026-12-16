@@ -131,7 +131,7 @@ export class Dashboard {
   });
   protected readonly failed = computed(() => (this.deployments.data() ?? []).filter(d => d.state === 'FAILED'));
   protected readonly pendingUpdates = computed(() => (this.updates.data() ?? [])
-    .filter(update => update.status === 'DISCOVERED' || update.status === 'RUNNING'));
+    .filter(update => update.status !== 'SUCCEEDED' && update.status !== 'FAILED'));
 
   acknowledgeUpgradeHint() {
     this.systemApi.acknowledgeSecretVerification().subscribe(() => this.upgradeStatus.refresh());

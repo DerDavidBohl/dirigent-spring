@@ -108,7 +108,10 @@ export class Updates {
   }
 
   protected statusLabel(update: DeploymentUpdate): string {
-    return update.status === 'DISCOVERED' ? 'Available' : update.status[0] + update.status.slice(1).toLowerCase();
+    if (update.status === 'DISCOVERED') {
+      return 'Available';
+    }
+    return update.status.toLowerCase().split('_').map(part => part[0].toUpperCase() + part.slice(1)).join(' ');
   }
 
   private runAction(action: string, request: () => Observable<void>): void {

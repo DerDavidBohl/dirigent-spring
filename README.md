@@ -89,6 +89,7 @@ services:
       - DIRIGENT_DEPLOYMENTS_SCHEDULE_ENABLED= # optional
       - DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON= # optional
       - DIRIGENT_UPDATES_DISABLED=false # optional
+      - DIRIGENT_UPDATES_AUTO_PULL=true # optional: set false to stop downloading images automatically
       - DIRIGENT_UPDATE_RATE=3 # scan interval in hours
       - DIRIGENT_GOTIFY_BASEURL= # optional
       - DIRIGENT_GOTIFY_TOKEN= # optional
@@ -180,6 +181,7 @@ docker run -d \
 | DIRIGENT_DEPLOYMENTS_SCHEDULE_ENABLED | Enable scheduled deployment reconciliation                                               | `true`           |
 | DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON    | Cron expression (second minute hour day(month) month day(week))                          | `0 */5 * * * *`  |
 | DIRIGENT_UPDATES_DISABLED             | Disable scheduled and requested image-update discovery                                   | `false`          |
+| DIRIGENT_UPDATES_AUTO_PULL            | Automatically download discovered images without restarting services                     | `true`           |
 | DIRIGENT_UPDATE_RATE                  | Image-update discovery interval, in hours                                                | `3`              |
 | DIRIGENT_GOTIFY_BASEURL               | Gotify Base URL for deployment and image-update notifications                                         |                  |
 | DIRIGENT_GOTIFY_TOKEN                 | Gotify Token for deployment and image-update notifications                                            |                  |
@@ -291,9 +293,9 @@ Dirigent uses these credentials for private-registry deployment pulls and image-
 
 #### Image updates
 
-Dirigent scans running and stopped Compose services for newer registry images on demand and every three hours by default. Discovery does not change containers. Open **Updates** (`/updates`) to review candidates, run a scan, and explicitly apply an update to one service. The operation pulls the latest image, recreates the selected service, and retains its final success or failure status. The dashboard shows pending updates and links to the Updates page.
+Dirigent scans running and stopped Compose services for newer registry images on demand and every three hours by default. By default, it also downloads each discovered image with `docker compose pull <service>`; this does not recreate or restart containers. Set `DIRIGENT_UPDATES_AUTO_PULL=false` to disable automatic downloading. Open **Updates** (`/updates`) to review candidates and explicitly apply an update to one service. Applying recreates the selected service and retains its final success or failure status. The dashboard shows pending updates and links to the Updates page.
 
-Set `DIRIGENT_UPDATES_DISABLED=true` to disable scheduled and requested discovery, or change `DIRIGENT_UPDATE_RATE` to set the scheduled interval in hours. Optional Gotify notices are sent for discovered, applied, and failed updates when both Gotify settings are configured.
+Set `DIRIGENT_UPDATES_DISABLED=true` to disable scheduled and requested discovery, `DIRIGENT_UPDATES_AUTO_PULL=false` to leave image downloads to the operator, or change `DIRIGENT_UPDATE_RATE` to set the scheduled interval in hours. Failed automatic pulls remain visible and are retried on a later scan. Optional Gotify notices are sent for discovered, applied, and failed updates when both Gotify settings are configured.
 
 Machine tokens can use `updates:read` to list update status and `updates:write` to scan and apply updates. Federation credentials need the corresponding scope for the operations exposed through the hub. Tokens on installations already migrated to 4.0 do not regain scopes removed by that migration; grant update scopes explicitly. See the [4.0 upgrade guide](docs/upgrading-to-4.0.md) for details.
 

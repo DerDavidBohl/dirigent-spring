@@ -8,17 +8,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.davidbohl.dirigent.deployments.management.DeploymentsService;
 import org.davidbohl.dirigent.deployments.notification.NotificationService;
 import org.davidbohl.dirigent.deployments.updates.entity.DeploymentUpdateEntity;
+import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdateApplyRequestedEvent;
 import org.davidbohl.dirigent.utility.process.ProcessResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 class DeploymentUpdateApplyServiceTest {
 
@@ -47,6 +49,14 @@ class DeploymentUpdateApplyServiceTest {
         assertEquals("Image update applied", update.getMessage());
         assertFalse(update.isRunning());
         verify(notificationService).sendNotice("Image update applied: api/web", "example.test/app:latest");
+    }
+
+    @Test
+    void applyWorkerRunsOnlyAfterTheRequestTransactionCommits() throws Exception {
+        var listener = DeploymentUpdateApplyService.class.getMethod("apply", DeploymentUpdateApplyRequestedEvent.class);
+
+        assertEquals(TransactionPhase.AFTER_COMMIT,
+                listener.getAnnotation(TransactionalEventListener.class).phase());
     }
 
     @Test

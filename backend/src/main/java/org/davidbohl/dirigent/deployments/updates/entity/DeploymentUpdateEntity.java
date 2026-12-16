@@ -40,6 +40,9 @@ public class DeploymentUpdateEntity {
 
     public enum Status {
         DISCOVERED,
+        PULLING,
+        PULLED,
+        PULL_FAILED,
         RUNNING,
         SUCCEEDED,
         FAILED

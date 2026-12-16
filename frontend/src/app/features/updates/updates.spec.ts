@@ -44,6 +44,18 @@ describe('Updates', () => {
     expect((el.querySelector('[data-testid=apply-update]') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('distinguishes automatic pull states from applying an update', () => {
+    const pullingUpdates: DeploymentUpdate[] = [
+      {...update, status: 'PULLING', isRunning: true, message: 'Downloading image'},
+      {...update, service: 'worker', status: 'PULLED', message: 'Image downloaded; apply when ready'},
+      {...update, service: 'failed', status: 'PULL_FAILED', message: 'Image pull failed; it will be retried'}
+    ];
+    const {el} = render(pullingUpdates);
+    const rows = Array.from(el.querySelectorAll('[data-testid=update-row]'));
+    expect(rows.map(row => row.querySelector('[data-testid=update-status]')?.textContent?.trim()))
+      .toEqual(['Pulling', 'Pulled', 'Pull Failed']);
+  });
+
   it('checks for updates and refreshes the list after acknowledgment', () => {
     const {fixture, el} = render();
     (el.querySelector('[data-testid=check-updates]') as HTMLButtonElement).click();

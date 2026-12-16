@@ -10,7 +10,7 @@ export interface DeploymentUpdate {
   service: string;
   image: string;
   isRunning: boolean;
-  status: 'DISCOVERED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+  status: 'DISCOVERED' | 'PULLING' | 'PULLED' | 'PULL_FAILED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
   message: string | null;
 }
 

@@ -15,18 +15,29 @@ import org.davidbohl.dirigent.deployments.config.model.DeploynentConfiguration;
 import org.davidbohl.dirigent.deployments.notification.NotificationService;
 import org.davidbohl.dirigent.deployments.updates.dto.DeploymentUpdateDto;
 import org.davidbohl.dirigent.deployments.updates.entity.DeploymentUpdateEntity;
+import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdateApplyRequestedEvent;
+import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdatePullRequestedEvent;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.context.ApplicationEventPublisher;
+import org.mockito.InOrder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class DeploymentUpdateServiceTest {
 
     private final DeploymentUpdateRepository repository = mock(DeploymentUpdateRepository.class);
     private final DockerImageUpdateDiscovery discovery = mock(DockerImageUpdateDiscovery.class);
     private final DeploymentsConfigurationProvider configurationProvider = mock(DeploymentsConfigurationProvider.class);
-    private final DeploymentUpdateApplyService applyService = mock(DeploymentUpdateApplyService.class);
     private final NotificationService notificationService = mock(NotificationService.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final DeploymentUpdateService service = new DeploymentUpdateService(
-            repository, discovery, configurationProvider, applyService, notificationService);
+                        repository, discovery, configurationProvider, notificationService, eventPublisher);
     private final Deployment deployment = new Deployment("api", "https://example.test/config.git", 0, null);
+
+        @BeforeEach
+        void setUp() {
+                ReflectionTestUtils.setField(service, "autoPullEnabled", false);
+        }
 
     @Test
     void persistsNewCandidatesAsDiscovered() {
@@ -45,6 +56,48 @@ class DeploymentUpdateServiceTest {
         assertEquals("A newer image is available", saved.getValue().getMessage());
         verify(notificationService).sendNotice("Image update available: api/web", "example.test/app:latest");
     }
+
+        @Test
+        void queuesAutomaticPullForNewCandidatesWhenEnabled() {
+                ReflectionTestUtils.setField(service, "autoPullEnabled", true);
+                when(configurationProvider.getConfiguration()).thenReturn(new DeploynentConfiguration(List.of(deployment), true));
+                when(discovery.scan(deployment)).thenReturn(new DockerImageUpdateDiscovery.ScanResult(
+                                List.of(new DockerImageUpdateDiscovery.Candidate("api", "web", "example.test/app:latest")), true));
+                when(repository.findAllByDeploymentNameAndServiceAndImage("api", "web", "example.test/app:latest"))
+                                .thenReturn(List.of());
+                when(repository.save(org.mockito.ArgumentMatchers.any(DeploymentUpdateEntity.class))).thenAnswer(invocation -> {
+                        DeploymentUpdateEntity update = invocation.getArgument(0);
+                        ReflectionTestUtils.setField(update, "id", UUID.randomUUID());
+                        return update;
+                });
+
+                service.requestScan();
+
+                var saved = org.mockito.ArgumentCaptor.forClass(DeploymentUpdateEntity.class);
+                verify(repository, org.mockito.Mockito.times(2)).save(saved.capture());
+                DeploymentUpdateEntity queued = saved.getAllValues().get(1);
+                assertEquals(DeploymentUpdateEntity.Status.PULLING, queued.getStatus());
+                org.mockito.ArgumentCaptor<org.springframework.context.ApplicationEvent> event =
+                        org.mockito.ArgumentCaptor.forClass(org.springframework.context.ApplicationEvent.class);
+                verify(eventPublisher).publishEvent(event.capture());
+                org.junit.jupiter.api.Assertions.assertTrue(event.getValue() instanceof DeploymentUpdatePullRequestedEvent);
+                assertEquals(queued.getId(), ((DeploymentUpdatePullRequestedEvent) event.getValue()).updateId());
+        }
+
+        @Test
+        void doesNotQueueAutomaticPullWhenDisabled() {
+                ReflectionTestUtils.setField(service, "autoPullEnabled", false);
+                when(configurationProvider.getConfiguration()).thenReturn(new DeploynentConfiguration(List.of(deployment), true));
+                when(discovery.scan(deployment)).thenReturn(new DockerImageUpdateDiscovery.ScanResult(
+                                List.of(new DockerImageUpdateDiscovery.Candidate("api", "web", "example.test/app:latest")), true));
+                when(repository.findAllByDeploymentNameAndServiceAndImage("api", "web", "example.test/app:latest"))
+                                .thenReturn(List.of());
+
+                service.requestScan();
+
+                org.mockito.Mockito.verify(eventPublisher, org.mockito.Mockito.never())
+                        .publishEvent(org.mockito.ArgumentMatchers.any(DeploymentUpdatePullRequestedEvent.class));
+        }
 
     @Test
     void incompleteScanDoesNotDeleteExistingResults() {
@@ -94,7 +147,7 @@ class DeploymentUpdateServiceTest {
         }
 
     @Test
-    void queuesOnlyAnExistingUpdateAndMarksItRunning() {
+        void commitsRunningStateBeforeDispatchingApplyWork() {
         UUID id = UUID.randomUUID();
         DeploymentUpdateEntity update = new DeploymentUpdateEntity();
         update.setId(id);
@@ -109,7 +162,12 @@ class DeploymentUpdateServiceTest {
                 "DISCOVERED", "A newer image is available"));
 
         assertEquals(DeploymentUpdateEntity.Status.RUNNING, update.getStatus());
-        verify(applyService).apply(id);
+        InOrder order = org.mockito.Mockito.inOrder(repository, eventPublisher);
+        order.verify(repository).save(update);
+        var event = org.mockito.ArgumentCaptor.forClass(org.springframework.context.ApplicationEvent.class);
+        order.verify(eventPublisher).publishEvent(event.capture());
+        org.junit.jupiter.api.Assertions.assertTrue(event.getValue() instanceof DeploymentUpdateApplyRequestedEvent);
+        assertEquals(id, ((DeploymentUpdateApplyRequestedEvent) event.getValue()).updateId());
     }
 
     @Test

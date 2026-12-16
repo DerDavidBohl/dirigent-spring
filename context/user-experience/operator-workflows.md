@@ -132,15 +132,15 @@ When federation is configured, operators can select the local instance or a conf
 
 **ID: UX-011**
 
-The Updates page at `/updates` lists discovered image updates for the selected instance with deployment, service, image, and operation status. Operators can request a discovery scan and apply an update to its selected service. The page shows pending, running, succeeded, and failed states, with the final operation outcome and actionable errors. The dashboard shows pending updates and links to the Updates page. Update data follows the selected instance and cannot display stale results after switching instances.
+The Updates page at `/updates` lists discovered image updates for the selected instance with deployment, service, image, and operation status. By default, Dirigent automatically downloads discovered images; the page distinguishes images that are available, pulling, pulled, and pull-failed. Operators can request a discovery scan and explicitly apply an update to its selected service. Applying recreates the service; automatic pulling alone does not affect running containers. The page shows applying, succeeded, and failed states, with final operation outcomes and actionable errors. The dashboard shows pending updates and links to the Updates page. Update data follows the selected instance and cannot display stale results after switching instances.
 
 **Rationale:** Operators need to evaluate and explicitly apply newer images without changing deployment repository configuration, while retaining clear feedback about each action.
 
-**Constraints:** Discovery and application are operator-triggered or scheduled; updates are never automatically applied. The interface polls while update data is visible, pauses when the browser tab is hidden, and presents loading, error, and last-refreshed feedback. All status is conveyed with text and is announced to assistive technology. Applying an update does not imply success until the backend reports its final outcome.
+**Constraints:** Discovery and image pulling are operator-triggered or scheduled; service recreation is never automatic. Operators can disable automatic image pulling through the documented environment setting. The interface polls while update data is visible, pauses when the browser tab is hidden, and presents loading, error, and last-refreshed feedback. All status is conveyed with text and is announced to assistive technology. Applying an update does not imply success until the backend reports its final outcome.
 
 **Dependencies:** REQ-006, REQ-011, REQ-015, REQ-019, REQ-020, UX-005, UX-007, UX-009
 
-**Verification expectation:** Frontend tests cover listing, scan/apply actions, pending and final outcomes, errors, polling, selected-instance refresh/invalidation, dashboard navigation, and scope-aware API behavior.
+**Verification expectation:** Frontend tests cover listing, pull status, scan/apply actions, pending and final outcomes, errors, polling, selected-instance refresh/invalidation, dashboard navigation, and scope-aware API behavior.
 
 ### Operators can recover and verify a 4.0 upgrade without exposing values
 
