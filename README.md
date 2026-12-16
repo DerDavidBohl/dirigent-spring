@@ -95,8 +95,8 @@ services:
       - DIRIGENT_GOTIFY_TOKEN= # optional
       - DIRIGENT_INSTANCENAME= # optional but recommended
       - DIRIGENT_AUTH_COOKIE_SECURE=true # use HTTPS in production
-      - DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED=true # set false to disable local password login
-      # Optional OIDC login. Set ENABLED=true and provide client ID, secret, and HTTPS issuer URI.
+      - DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED=true # optional: set false to disable local password login
+      # Optional OIDC login. Set ENABLED=true and provide client ID, secret, and HTTPS issuer URI. All settings below are optional.
       - DIRIGENT_OIDC_ENABLED=false
       - DIRIGENT_OIDC_CLIENT_ID=
       - DIRIGENT_OIDC_CLIENT_SECRET=
@@ -104,7 +104,7 @@ services:
       - DIRIGENT_OIDC_SCOPE=openid,profile,email
       - DIRIGENT_OIDC_REQUIRED_GROUP= # optional provider group gate
       - DIRIGENT_OIDC_GROUPS_CLAIM=groups # optional claim name override
-      # Optional read/write federation. Repeat the indexed settings for each remote instance.
+      # Optional read/write federation. Repeat the indexed settings for each remote instance. All settings below are optional.
       - DIRIGENT_FEDERATION_INSTANCES_0_ID=office
       - DIRIGENT_FEDERATION_INSTANCES_0_BASE_URL=https://dirigent-office.example.com
       - DIRIGENT_FEDERATION_INSTANCES_0_TOKEN=
