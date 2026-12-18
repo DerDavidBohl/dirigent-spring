@@ -1,125 +1,58 @@
 [![Build Docker Image](https://github.com/DerDavidBohl/dirigent-spring/actions/workflows/build.yml/badge.svg)](https://github.com/DerDavidBohl/dirigent-spring/actions/workflows/build.yml)
 
-# <img src="https://raw.githubusercontent.com/DerDavidBohl/dirigent-spring/latest/assets/icon-background.svg" width="80px"></img> Dirigent
-Tool to manage your docker compose deployments via git.
+<p align="center">
+  <img src="assets/icon-background.svg" alt="Dirigent logo" width="96">
+</p>
 
-See the [changelog](CHANGELOG.md) for release notes and the [2.x to 3.0 upgrade guide](docs/upgrading-to-3.0.md) when upgrading from 2.x. Installations still on 1.x should first follow the [1.x to 2.0 upgrade guide](docs/upgrading-to-2.0.md).
+# Dirigent
 
-## Table of Contents
+Dirigent is a self-hosted GitOps control plane for Docker Compose. It keeps deployment configuration in Git, coordinates deployments on one Docker host, and provides an operator dashboard for lifecycle actions, secrets, image updates, authentication, notifications, and optional multi-instance federation.
 
-- [Screenshots](#screenshots)
-- [Why Dirigent?](#why-dirigent)
-- [Setup](#setup)
-  - [docker-compose](#docker-compose)
-  - [docker CLI](#docker-cli)
-  - [Environment Variables](#environment-variables)
-  - [Authentication](#authentication)
-  - [Image updates](#image-updates)
-  - [deployments.yml](#deploymentsyml)
-  - [Volumes](#volumes)
-  - [Step by Step (Gitea)](#step-by-step-gitea)
-- [Tweaks](#tweaks)
-- [API](#api)
-  - [Gitea Webhook](#gitea-webhook)
-  - [Deployments](#deployments)
-    - [Start](#start)
-      - [All Deployments](#all-deployments)
-      - [Deployment by name](#deployment-by-name)
-    - [Stop](#stop)
-      - [Deployment by name](#deployment-by-name-1)
-    - [State](#state)
-- [Develop](#develop)
-  - [Manual test environment](#manual-test-environment)
-- [Roadmap](#roadmap)
+> **Release 4.0:** Upgrading from a 3.x installation is a breaking change. Read the [4.0 upgrade guide](docs/upgrading-to-4.0.md) and [changelog](CHANGELOG.md) before changing an existing installation.
+
+## Overview
+
+- Repository-backed `deployments.yml` configuration
+- Docker Compose start, stop, state, and reconciliation workflows
+- Startup, scheduled, and webhook-triggered synchronization
+- Authenticated, missing-aware encrypted secret management
+- Local account and optional OIDC browser authentication
+- Expiring, least-privilege machine tokens
+- On-demand and scheduled container image discovery
+- Operator-triggered image pulls and service recreation
+- Optional Gotify deployment and update notifications
+- Native HTTPS with persistent generated certificates
+- Optional federation across multiple 4.0 Dirigent instances
+- Angular operator dashboard with light and dark themes
+
+Each Dirigent instance manages one Docker host and its persistent application data. Its backend remains the authority for deployment state and Docker operations.
 
 ## Screenshots
 
-![image](/assets/screenshots/dashboard.png)
+![Dirigent dashboard](assets/screenshots/dashboard.png)
 
-## Why Dirigent?
+## Quick start
 
-**TL;DR**: Dirigent brings **GitOps simplicity** to Docker Compose.
+### Docker Compose
 
-Dirigent simplifies **GitOps for Docker Compose deployments** by automating the management of your containers through Git. Here’s why you should use it:
+The container needs access to Docker, a durable database directory, the deployment checkout directory, and its configuration repository.
 
-### ✅ **Git-Centric Deployments**
-- **Version-controlled infrastructure**: Track changes to your Docker Compose setups via Git, ensuring reproducibility and auditability.
-- **Automated sync**: Push changes to your Git repo, and Dirigent handles deployment — no manual `docker compose` commands needed.
-
-### 🔄 **Seamless Git Integration**
-- **Webhook-driven reconciliation**: Trigger deployments automatically when your repository changes
-- **Centralized management**: Define all deployments in a single `deployments.yml` file for easy orchestration.
-
-### 🚀 **Self-Hosting Made Simple**
-- **Designed for homelabs & private clouds**: Perfect for developers who self-host with Docker and want Git-based control.
-- **No Kubernetes complexity**: Lightweight alternative to full-blown GitOps tools like ArgoCD or Flux—just Docker Compose + Git.
-
-### 🔧 **Extensible & Developer-Friendly**
-- **REST API**: Integrate with existing tools (CI/CD, monitoring).
-- **Gotify notifications**: Get alerts when deployments fail, and an hourly reminder while machine tokens are expired but not revoked.
-
-### 🔒 Encrypted Secrets
-- You can store encrypted Secrets that are injected as Environment Variable on execution
-
-Ideal for Self-hosters managing multiple services (e.g., Nextcloud, Gitea, Vaultwarden).
-
-## Setup
-
-### docker-compose
-
-```yml
-
+```yaml
 volumes:
   config:
   deployments:
-    name: dirigent_deployments
   data:
 
 services:
-  app:
-    image: ghcr.io/derdavidbohl/dirigent-spring:3
+  dirigent:
+    image: ghcr.io/derdavidbohl/dirigent-spring:4
     container_name: dirigent-app
     restart: unless-stopped
     environment:
-      - DIRIGENT_DEPLOYMENTS_GIT_URL= # required
-      - DIRIGENT_SECRETS_ENCRYPTION_KEY= # Has to be 16 Chars. Can be generated with `openssl rand -base64 12`
-      - DIRIGENT_COMPOSE_COMMAND= # optional
-      - DIRIGENT_GIT_AUTHTOKEN= # optional
-      - DIRIGENT_START_ALL_ON_STARTUP= # optional
-      - DIRIGENT_DEPLOYMENTS_SCHEDULE_ENABLED= # optional
-      - DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON= # optional
-      - DIRIGENT_UPDATES_DISABLED=false # optional
-      - DIRIGENT_UPDATES_AUTO_PULL=true # optional: set false to stop downloading images automatically
-      - DIRIGENT_UPDATE_RATE=3 # scan interval in hours
-      - DIRIGENT_GOTIFY_BASEURL= # optional
-      - DIRIGENT_GOTIFY_TOKEN= # optional
-      - DIRIGENT_INSTANCENAME= # optional but recommended
-      - DIRIGENT_AUTH_COOKIE_SECURE=true # use HTTPS in production
-      - DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED=true # optional: set false to disable local password login
-      # Optional OIDC login. Set ENABLED=true and provide client ID, secret, and HTTPS issuer URI. All settings below are optional.
-      - DIRIGENT_OIDC_ENABLED=false
-      - DIRIGENT_OIDC_CLIENT_ID=
-      - DIRIGENT_OIDC_CLIENT_SECRET=
-      - DIRIGENT_OIDC_ISSUER_URI=
-      - DIRIGENT_OIDC_SCOPE=openid,profile,email
-      - DIRIGENT_OIDC_REQUIRED_GROUP= # optional provider group gate
-      - DIRIGENT_OIDC_GROUPS_CLAIM=groups # optional claim name override
-      # Optional read/write federation. Repeat the indexed settings for each remote instance. All settings below are optional.
-      - DIRIGENT_FEDERATION_INSTANCES_0_ID=office
-      - DIRIGENT_FEDERATION_INSTANCES_0_BASE_URL=https://dirigent-office.example.com
-      - DIRIGENT_FEDERATION_INSTANCES_0_TOKEN=
-      - DIRIGENT_FEDERATION_INSTANCES_0_CERTIFICATE_SHA256= # optional pin for self-signed remote TLS
-      - DIRIGENT_TLS_HOSTNAMES=dirigent.example.com # names/IPs clients use; include before first start
-      # Optional BYOC; otherwise a self-signed certificate is generated and persisted in /app/data/tls.
-      # - SERVER_SSL_KEY_STORE=file:/run/secrets/dirigent.p12
-      # - SERVER_SSL_KEY_STORE_PASSWORD=
-      # - SERVER_SSL_KEY_STORE_TYPE=PKCS12
-      # Set DIRIGENT_TLS_ENABLED=false only when a trusted reverse proxy terminates TLS.
-      # Optional private registry credentials. Repeat with index 1, 2, ... for more registries.
-      - DIRIGENT_REGISTRIES_0_HOST= # registry hostname, e.g. gitea.example.com
-      - DIRIGENT_REGISTRIES_0_USERNAME= # registry username
-      - DIRIGENT_REGISTRIES_0_PASSWORD= # registry token or password
-      - DIRIGENT_HOST_DEPLOYMENTS_DIR= # optional. Needed, if you mount your config volume to a diffrent place on you root system. Defaults do <docker-root>/volumes/dirigent_deployments/_data
+      - DIRIGENT_DEPLOYMENTS_GIT_URL=https://github.com/example/deployments.git
+      - DIRIGENT_GIT_AUTHTOKEN= # optional private-repository token
+      - DIRIGENT_INSTANCENAME=homelab
+      - DIRIGENT_AUTH_COOKIE_SECURE=true
     ports:
       - "8443:8443"
     volumes:
@@ -129,409 +62,511 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
 ```
 
-### docker CLI
+Then create the first local administrator:
+
+```bash
+docker exec -it dirigent-app java -jar /app/app.jar \
+  --spring.profiles.active=production \
+  --create-admin operator
+```
+
+The password is prompted without echo. Open `https://<host>:8443` and sign in with the account. There is no public registration or default password.
+
+### Docker CLI
 
 ```bash
 docker run -d \
-  --name=dirigent \
+  --name dirigent-app \
+  --restart unless-stopped \
   -p 8443:8443 \
-  -e DIRIGENT_DEPLOYMENTS_GIT_URL= \
-  -e DIRIGENT_SECRETS_ENCRYPTION_KEY= \
-  -e DIRIGENT_COMPOSE_COMMAND= \
-  -e DIRIGENT_GIT_AUTHTOKEN= \
-  -e DIRIGENT_START_ALL_ON_STARTUP= \
-  -e DIRIGENT_DEPLOYMENTS_SCHEDULE_ENABLED= \
-  -e DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON= \
-  -e DIRIGENT_GOTIFY_BASEURL= \
-  -e DIRIGENT_GOTIFY_TOKEN= \
-  -e DIRIGENT_INSTANCENAME= \
-  -e DIRIGENT_AUTH_COOKIE_SECURE=true \
-  -e DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED=true \
-  -e DIRIGENT_OIDC_ENABLED=false \
-  -e DIRIGENT_OIDC_CLIENT_ID= \
-  -e DIRIGENT_OIDC_CLIENT_SECRET= \
-  -e DIRIGENT_OIDC_ISSUER_URI= \
-  -e DIRIGENT_OIDC_SCOPE=openid,profile,email \
-  -e DIRIGENT_OIDC_REQUIRED_GROUP= \
-  -e DIRIGENT_OIDC_GROUPS_CLAIM=groups \
-  -e DIRIGENT_FEDERATION_INSTANCES_0_ID=office \
-  -e DIRIGENT_FEDERATION_INSTANCES_0_BASE_URL=https://dirigent-office.example.com \
-  -e DIRIGENT_FEDERATION_INSTANCES_0_TOKEN= \
-  -e DIRIGENT_FEDERATION_INSTANCES_0_CERTIFICATE_SHA256= \
-  -e DIRIGENT_TLS_HOSTNAMES=dirigent.example.com \
-  -e SERVER_SSL_KEY_STORE_TYPE=PKCS12 \
-  -p 8443:8443 \
-  -e DIRIGENT_HOST_DEPLOYMENTS_DIR=/path/to/deployments \
-  -v /path/to/config:/app/config \
-  -v /path/to/deployments:/app/deployments \
-  -v /path/to/data:/app/data \
+  -e DIRIGENT_DEPLOYMENTS_GIT_URL=https://github.com/example/deployments.git \
+  -e DIRIGENT_INSTANCENAME=homelab \
+  -v dirigent-config:/app/config \
+  -v dirigent-deployments:/app/deployments \
+  -v dirigent-data:/app/data \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  ghcr.io/derdavidbohl/dirigent-spring:3
+  ghcr.io/derdavidbohl/dirigent-spring:4
 ```
 
-### Environment Variables
+## Deployment configuration
 
-| Variable                              | Description                                                                                           | Default          |
-|---------------------------------------|-------------------------------------------------------------------------------------------------------|------------------|
-| DIRIGENT_DEPLOYMENTS_GIT_URL          | URL to your deployments git repository                                                                |                  |
-| DIRIGENT_SECRETS_ENCRYPTION_KEY       | Encryption Key to save encrypted secrets. Has to be 16 Chars. Can be generated with `openssl rand -base64 12` |          |
-| DIRIGENT_COMPOSE_COMMAND              | Command to run your docker-compose files                                                              | `docker compose` |
-| DIRIGENT_GIT_AUTHTOKEN                | Auth token with access to your repos                                                                  |                  |
-| DIRIGENT_START_ALL_ON_STARTUP         | Start all deployments on startup                                                                      | `true`           |
-| DIRIGENT_DEPLOYMENTS_SCHEDULE_ENABLED | Enable scheduled deployment reconciliation                                               | `true`           |
-| DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON    | Cron expression (second minute hour day(month) month day(week))                          | `0 */5 * * * *`  |
-| DIRIGENT_UPDATES_DISABLED             | Disable scheduled and requested image-update discovery                                   | `false`          |
-| DIRIGENT_UPDATES_AUTO_PULL            | Automatically download discovered images without restarting services                     | `true`           |
-| DIRIGENT_UPDATE_RATE                  | Image-update discovery interval, in hours                                                | `3`              |
-| DIRIGENT_GOTIFY_BASEURL               | Gotify Base URL for deployment and image-update notifications                                         |                  |
-| DIRIGENT_GOTIFY_TOKEN                 | Gotify Token for deployment and image-update notifications                                            |                  |
-| DIRIGENT_INSTANCENAME                 | Name of your Instance (shown in Web UI and notification titles)                                                       |                  |
-| DIRIGENT_AUTH_COOKIE_SECURE           | Set Secure on session and CSRF cookies; use HTTPS in production                                       | `true`           |
-| DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED     | Enable local administrator password login; set `false` to disable it                                | `true`           |
-| DIRIGENT_OIDC_ENABLED                 | Enable OIDC login                                                                                    | `false`          |
-| DIRIGENT_OIDC_CLIENT_ID               | OIDC client identifier (required when enabled)                                                       |                  |
-| DIRIGENT_OIDC_CLIENT_SECRET           | OIDC client secret (required when enabled)                                                           |                  |
-| DIRIGENT_OIDC_ISSUER_URI              | HTTPS issuer URL (required when enabled)                                                             |                  |
-| DIRIGENT_OIDC_SCOPE                   | OIDC scopes requested                                                                                | `openid,profile,email` |
-| DIRIGENT_OIDC_REQUIRED_GROUP          | Optional group required for OIDC access                                                              |                  |
-| DIRIGENT_OIDC_GROUPS_CLAIM            | Claim containing provider group membership                                                           | `groups`         |
-| DIRIGENT_FEDERATION_INSTANCES_0_ID    | Stable ID of the first remote Dirigent instance                                                     |                  |
-| DIRIGENT_FEDERATION_INSTANCES_0_BASE_URL | HTTPS base URL of the first remote instance                                                        |                  |
-| DIRIGENT_FEDERATION_INSTANCES_0_TOKEN | Expiring machine token for the first remote instance                                                 |                  |
-| DIRIGENT_FEDERATION_INSTANCES_0_CERTIFICATE_SHA256 | Optional SHA-256 fingerprint pin for a self-signed remote certificate                     |                  |
-| DIRIGENT_TLS_HOSTNAMES                | Comma-separated DNS names/IPs included in the generated server certificate                         | `localhost,127.0.0.1` |
-| DIRIGENT_TLS_ENABLED                  | Enable native HTTPS; disable only behind a trusted TLS-terminating proxy                           | `true`           |
-| DIRIGENT_TLS_ROTATION_ENABLED         | Automatically rotate the generated certificate before expiry                                       | `true`           |
-| DIRIGENT_TLS_ROTATION_RENEW_BEFORE_DAYS | Renewal window before expiry, in days                                                            | `30`             |
-| SERVER_SSL_KEY_STORE                  | Optional PKCS#12 keystore path for a bring-your-own certificate                                    | Generated       |
-| SERVER_SSL_KEY_STORE_PASSWORD         | Password for the configured BYOC keystore                                                          |                  |
-| SERVER_SSL_KEY_STORE_TYPE             | Keystore type for BYOC                                                                             | `PKCS12`         |
-| DIRIGENT_HOST_DEPLOYMENTS_DIR             | Needed, if you mount your config volume to a diffrent place on you root system.                                                                                | Defaults do `<docker-root>/volumes/dirigent_deployments/_data`          |
-| DIRIGENT_REGISTRIES_0_HOST             | Hostname of the first private Docker registry                                                          |                  |
-| DIRIGENT_REGISTRIES_0_USERNAME         | Username for the first private Docker registry                                                        |                  |
-| DIRIGENT_REGISTRIES_0_PASSWORD         | Token or password for the first private Docker registry                                               |                  |
-
-Authentication settings include `DIRIGENT_AUTH_COOKIE_SECURE` for Secure session/CSRF cookies. Optional OIDC uses `DIRIGENT_OIDC_ENABLED`, `DIRIGENT_OIDC_CLIENT_ID`, `DIRIGENT_OIDC_CLIENT_SECRET`, `DIRIGENT_OIDC_ISSUER_URI`, and optional `DIRIGENT_OIDC_SCOPE` (default `openid,profile,email`). Set `DIRIGENT_OIDC_ENABLED=true` only after supplying the client ID, client secret, and HTTPS issuer URI. By default every successfully authenticated user of that issuer is accepted. To restrict access, set `DIRIGENT_OIDC_REQUIRED_GROUP` to a group emitted in the `DIRIGENT_OIDC_GROUPS_CLAIM` claim (default claim name `groups`). Configure the OIDC provider to include that claim in the ID token or UserInfo response. Dirigent discovers provider endpoints from the issuer URI.
-
-#### Authentication
-
-The dashboard and REST API require authentication. On a fresh database, create the first local administrator from an interactive terminal; the password is prompted without echo and must be 12 to 72 UTF-8 bytes:
-
-```bash
-docker exec -it dirigent-app java -jar /app/app.jar --spring.profiles.active=production --create-admin operator
-```
-
-There is no public local-account registration or default password. Additional local administrators can be created with the same command. Configure OIDC using the `DIRIGENT_OIDC_*` environment variables shown in the Compose example. The issuer URI must use HTTPS. Register `https://<dirigent-host>/login/oauth2/code/dirigent` as the provider callback URL. Any user successfully authenticated by that issuer can sign in and receives administrator access; there is no per-user OIDC CLI provisioning. To restrict access, configure `DIRIGENT_OIDC_REQUIRED_GROUP` and ensure the provider emits that group in the configured claim. Retain a local administrator for recovery.
-
-Set `DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED=false` to disable local password login. Configure and verify OIDC first to retain browser access. This setting does not delete local accounts, revoke existing sessions, disable machine tokens, or prevent local account CLI management. To recover local browser access, set it back to `true` and restart the service.
-
-Reset a local account password or delete a local account with these interactive CLI operations:
-
-```bash
-docker exec -it dirigent-app java -jar /app/app.jar --spring.profiles.active=production --reset-admin-password operator
-docker exec -it dirigent-app java -jar /app/app.jar --spring.profiles.active=production --delete-local-account operator
-```
-
-Password reset prompts twice without echo. Deletion requires typing the account name and refuses to remove the final local administrator. These operations cannot change OIDC-only identities.
-
-Use the dashboard's **Machine tokens** page (`/settings/tokens`) to list, create, and revoke tokens on the selected instance. The page shows when each token was last used and hides revoked tokens unless you enable **Show revoked tokens**. Remote listing requires `system:read` on the federation credential; creation and revocation also require `system:write`. Keep the instance selected until a newly issued token is displayed. For headless instances, a token can also be issued on the instance with the server-side CLI. This command uses the same database and token validation as dashboard creation and does not start HTTP serving or deployment synchronization:
-
-```bash
-docker exec -it dirigent-app java -jar /app/app.jar --spring.profiles.active=production \
-  --create-machine-token federation-hub \
-  --token-permissions deployments:read,deployments:write,secrets:read,secrets:write,system:read \
-  --token-expires-at 2027-01-01T00:00:00Z
-```
-
-The name, comma-separated permissions, and expiry instant are required. Use only the permissions needed by the integration. For a Gitea webhook, use only `webhooks:trigger`. Expiry must be in the future and no more than 366 days away. The raw token is printed once to stdout. Capture it securely, do not redirect it to a persistent log or include the command in shared shell history, and store it in the hub's secret configuration. Send it as `Authorization: Bearer <token>`; never put it in a URL or commit it to a repository. The dashboard also displays the full token only once. Existing tokens without an expiry are rejected and must be replaced. Human browser sessions remain cookie-based and protected by CSRF tokens.
-
-Machine-token permissions are selected individually:
-
-| Scope | Allows |
-|-------|--------|
-| `deployments:read` | Read deployment lists and deployment state. |
-| `deployments:write` | Start or stop one deployment, or start all deployments. |
-| `secrets:read` | Read secret metadata and status; secret values remain redacted in list responses. |
-| `secrets:write` | Create, update, and delete deployment secrets. |
-| `system:read` | Read system information and upgrade status; list token metadata and permissions without token values. |
-| `system:write` | Create and revoke machine tokens; acknowledge the legacy-secret verification reminder. |
-| `updates:read` | Read image update status. |
-| `updates:write` | Check and apply image updates. |
-| `webhooks:trigger` | Submit a Gitea repository event to the webhook endpoint. |
-
-Use the narrowest set required by the integration. A machine token can create only tokens whose permissions are a subset of its own, but `system:write` can revoke any token. Grant it only to trusted integrations that need token administration or legacy-secret verification acknowledgment; it does not grant general system configuration access.
-
-Failed local-login attempts are rate limited per source peer and normalized username. When running behind a reverse proxy, restrict direct application access and configure rate limiting at that trusted proxy too; Dirigent does not trust arbitrary forwarded-IP headers.
-
-Set `DIRIGENT_AUTH_COOKIE_SECURE=true` when serving through HTTPS, which is the production default. For local HTTP development only, set it to `false`; do not expose an HTTP deployment to an untrusted network.
-
-#### Private Docker registries
-
-Dirigent supports different credentials for different Docker registries. Configure each registry with the same index:
-
-```yaml
-services:
-  app:
-    environment:
-      - DIRIGENT_REGISTRIES_0_HOST=gitea.example.com
-      - DIRIGENT_REGISTRIES_0_USERNAME=deploy-user
-      - DIRIGENT_REGISTRIES_0_PASSWORD=your-gitea-token
-      - DIRIGENT_REGISTRIES_1_HOST=ghcr.io
-      - DIRIGENT_REGISTRIES_1_USERNAME=your-github-user
-      - DIRIGENT_REGISTRIES_1_PASSWORD=your-ghcr-token
-```
-
-The registry host must match the hostname used in the image reference. For example:
-
-```yaml
-services:
-  private-service:
-    image: gitea.example.com/my-org/private-service:latest
-```
-
-Dirigent uses these credentials for private-registry deployment pulls and image-update discovery/application. Credentials are matched to the registry host in each image reference.
-
-#### Image updates
-
-Dirigent scans running and stopped Compose services for newer registry images on demand and every three hours by default. By default, it also downloads each discovered image with `docker compose pull <service>`; this does not recreate or restart containers. Set `DIRIGENT_UPDATES_AUTO_PULL=false` to disable automatic downloading. Open **Updates** (`/updates`) to review candidates and explicitly apply an update to one service. Applying recreates the selected service and retains its final success or failure status. The dashboard shows pending updates and links to the Updates page.
-
-Set `DIRIGENT_UPDATES_DISABLED=true` to disable scheduled and requested discovery, `DIRIGENT_UPDATES_AUTO_PULL=false` to leave image downloads to the operator, or change `DIRIGENT_UPDATE_RATE` to set the scheduled interval in hours. Failed automatic pulls remain visible and are retried on a later scan. Optional Gotify notices are sent for discovered, applied, and failed updates when both Gotify settings are configured.
-
-Machine tokens can use `updates:read` to list update status and `updates:write` to scan and apply updates. Federation credentials need the corresponding scope for the operations exposed through the hub. Tokens on installations already migrated to 4.0 do not regain scopes removed by that migration; grant update scopes explicitly. See the [4.0 upgrade guide](docs/upgrading-to-4.0.md) for details.
-
-### deployments.yml
-
-The deployments.yml contains the list of repos you want to deploy. Every deployment needs a name and a source. You can optionally define an order, if one deployment depends on another deployment.  
-  
-Here is an example of a `deployments.yml`:
+Create `deployments.yml` in the Git repository configured by `DIRIGENT_DEPLOYMENTS_GIT_URL`:
 
 ```yaml
 deployments:
-  - name: test1
-    source: https://github.com/url/tomyrepo1.git
-  - name: test2
-    source: https://github.com//url/tomyrepo2.git
+  - name: homepage
+    source: https://github.com/example/homepage.git
+
+  - name: database
+    source: https://github.com/example/database.git
     order: 10
+
+  - name: application
+    source: https://github.com/example/application.git
+    ref: main
+    order: 20
 ```
 
-### Volumes
+Fields:
 
-| Volume               | Description                            |
-|----------------------|----------------------------------------|
-| /app/config          | Config directory for Dirigent          |
-| /app/deployments     | Deployments directory for Dirigent     |
-| /app/data            | Data directory containing the database |
-| /var/run/docker.sock | Docker socket for Dirigent             |
+| Field | Required | Meaning |
+|---|---:|---|
+| `name` | Yes | Stable deployment identifier used by the API and dashboard |
+| `source` | Yes | Git repository clone URL |
+| `order` | No | Lower groups start before higher groups; omitted values default to `0` |
+| `ref` | No | Repository ref; omitted or null values are passed as `HEAD` |
 
-### Security considerations
-
-- Access to the Docker socket grants broad control over the host's containers; run Dirigent only in an environment trusted with that authority.
-- Dashboard and REST API routes require a local/OIDC administrator session or an authorized scoped service token. Use HTTPS and restrict network reachability as defense in depth.
-- Federation is opt-in and uses indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `_BASE_URL`, and `_TOKEN` settings. Add one entry per remote instance; configure a stable ID, an HTTPS base URL, and a token created on that remote. The token needs `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read` for the usual workflows. Add `updates:read` to list remote updates and `updates:write` to scan or apply them. `system:read` also allows listing remote token metadata. Add `system:write` only when required for verification acknowledgment or remote token creation and revocation. A federation credential can create tokens only with permissions it already holds, but can revoke any remote token, including itself and disconnect the hub. Grant `webhooks:trigger` only if the hub must create webhook tokens; otherwise create those directly on the remote. Keep tokens in a secret manager, rotate them before expiry, and use TLS certificates trusted by the hub. Compromise of the hub exposes the capabilities granted to its remote credentials. Remote account and OIDC administration remain local to each instance.
-- Gitea webhook requests require a machine token with only the `webhooks:trigger` permission where possible. Send it in `Authorization: Bearer <token>`, use HTTPS, set an expiry, and revoke it when the integration is removed. Restrict endpoint reachability as defense in depth.
-- The Docker build excludes `backend/src/main/resources/application-local.properties` and local data. If an image was built before this exclusion, treat local credentials and encryption keys as disclosed and rotate them.
-- Keep registry and Git credentials in an environment-management system and restrict access to the Dirigent host and its configuration.
-
-### Step by Step (Gitea)
-
-#### Setup Deployments Repo
-1. Create a new repository in Gitea
-2. Create a new file `deployments.yml` in the root of your repository with the following content:
-    ```yaml
-    deployments: []
-    ```
-3. Deploy the dirigent app as described above. Set the `DIRIGENT_DEPLOYMENTS_GIT_URL` to the URL of your repository. Dont forget to set the `DIRIGENT_GIT_AUTHTOKEN` if your repository is private.
-4. Create a service token in Dirigent with the `webhooks:trigger` permission. In Gitea, configure the webhook URL as `https://<dirigent-host>/api/v1/gitea` and set the request Authorization header to `Bearer <token>`. Store the token in Gitea's secret/variable facility; do not commit it to the repository.
-
-#### Add Deployments
-1. Create a git repository for your deployment
-2. Add a `docker-compose.yml` to your repository
-3. Add a new entry to the `deployments.yml` in your deployments repository with the name of your deployment and the URL to your deployment repository. Optionally you can set an order, if your deployment depends on another deployment.
-    ```yaml
-    deployments:
-      - name: test1
-        source: https://url/toyourdeploymentrepo.git
-        order: 10 # optional
-    ```
-4. Add a webhook in your deployment repository using the same endpoint and bearer token. One token may be shared by related repository webhooks; use a separate token when you need independent revocation.
-
-#### Optional good practice:
-Store all your repositories for one host in one gitea organization. This way you only have to set up one webhook at organization level.
-
-## Tweaks
-
-### Dirigent Host Deployments Dir
-
-Sometimes, you want to mount files or directories from your repo inside your docker compose. To help you with that Dirigent always passes the environment variable `DIRIGENT_DEPLOYMENT_DIR` to its compose up commands.
-
-You can use it inside your docker-compose.yml Files to reference files, you want to track in you repository.
+Each deployment repository should contain the Docker Compose file and any tracked files used by that deployment. Dirigent passes `DIRIGENT_DEPLOYMENT_DIR` to Compose commands so compose files can reference the checked-out deployment directory:
 
 ```yaml
 services:
-  my-service:
-    image: my-image
+  application:
     volumes:
-      - ${DIRIGENT_DEPLOYMENT_DIR}/config-dir:/var/lib/config-dir
+      - ${DIRIGENT_DEPLOYMENT_DIR}/config:/var/lib/application
 ```
 
-> The value of `DIRIGENT_DEPLOYMENT_DIR` defaults to `<docker-root>/volumes/dirigent_deployments/_data`. If you mount a diffrent directory from your host as deployments dir, you have to set the `DIRIGENT_HOST_DEPLOYMENTS_DIR` variable as environment to your setup!
+If the host path of the deployments volume differs from `/app/deployments` inside the container, set:
 
-## API
+```text
+DIRIGENT_HOST_DEPLOYMENTS_DIR=/path/to/the/docker/volume/data
+```
 
-### Gitea Webhook
+## Synchronization
 
-`POST` to `https://<dirigent-host>/api/v1/gitea`
+Dirigent supports four reconciliation entry points:
 
-Gitea must send `Authorization: Bearer <token>` with a token granted the `webhooks:trigger` permission. Anonymous requests and tokens without that permission are rejected. Webhook token authentication does not prevent replay of a captured request; use HTTPS and restrict network reachability.
+- Application startup
+- A configurable recurring schedule
+- A Gitea-compatible repository webhook
+- An explicit dashboard or API action
+
+Startup and scheduled reconciliation are independent settings:
+
+| Variable | Default | Meaning |
+|---|---:|---|
+| `DIRIGENT_START_ALL_ON_STARTUP` | `true` | Start all configured deployments after startup reconciliation |
+| `DIRIGENT_DEPLOYMENTS_SCHEDULE_ENABLED` | `true` | Enable scheduled reconciliation |
+| `DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON` | `0 */5 * * * *` | Six-field cron expression |
+
+These properties control runtime reconciliation; they are separate from `startAllOnStartup` in deployment YAML.
+
+## Dashboard workflows
+
+The dashboard exposes:
+
+- Deployment counts, failed deployments, and selected-instance health
+- Explicit start and stop confirmations
+- Secret metadata and value-status management without displaying stored values
+- On-demand image-update discovery and per-service application
+- Machine-token creation and revocation
+- Instance selection for federation
+- Persistent 4.0 migration and recovery guidance
+- Light and dark themes
+
+State changes are shown as text plus icons or badges. Command endpoints acknowledge requests; operators observe final state and messages by polling.
+
+## Authentication
+
+### Local accounts
+
+Create, reset, or remove local administrator accounts through the server-side CLI:
+
+```bash
+# Create
+docker exec -it dirigent-app java -jar /app/app.jar \
+  --spring.profiles.active=production --create-admin operator
+
+# Reset
+docker exec -it dirigent-app java -jar /app/app.jar \
+  --spring.profiles.active=production --reset-admin-password operator
+
+# Delete
+docker exec -it dirigent-app java -jar /app/app.jar \
+  --spring.profiles.active=production --delete-local-account operator
+```
+
+Password prompts do not accept the password as a command-line argument. The final local administrator cannot be deleted.
+
+Local password login is enabled by default. It can be disabled without deleting accounts:
+
+```text
+DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED=false
+```
+
+Configure and verify OIDC before disabling local login.
+
+### OpenID Connect
+
+```text
+DIRIGENT_OIDC_ENABLED=true
+DIRIGENT_OIDC_CLIENT_ID=<client-id>
+DIRIGENT_OIDC_CLIENT_SECRET=<client-secret>
+DIRIGENT_OIDC_ISSUER_URI=https://identity.example.com
+DIRIGENT_OIDC_SCOPE=openid,profile,email
+DIRIGENT_OIDC_REQUIRED_GROUP=dirigent-operators
+DIRIGENT_OIDC_GROUPS_CLAIM=groups
+```
+
+The issuer must use HTTPS. Register this callback URL with the provider:
+
+```text
+https://<dirigent-host>/login/oauth2/code/dirigent
+```
+
+Without `DIRIGENT_OIDC_REQUIRED_GROUP`, every successfully authenticated identity from the issuer receives administrator access. With it, the provider must include the configured claim, and only identities containing the required group are allowed.
+
+### Machine tokens
+
+Machine tokens authenticate API integrations and never create browser sessions. Create one in **Machine tokens** or through the CLI:
+
+```bash
+docker exec -it dirigent-app java -jar /app/app.jar \
+  --spring.profiles.active=production \
+  --create-machine-token gitea-webhook \
+  --token-permissions webhooks:trigger \
+  --token-expires-at 2027-01-01T00:00:00Z
+```
+
+The raw token is printed once. Store it securely and send it as:
+
+```text
+Authorization: Bearer <token>
+```
+
+Supported permissions:
+
+| Scope | Access |
+|---|---|
+| `deployments:read` | Read deployment configuration and state |
+| `deployments:write` | Start or stop deployments |
+| `secrets:read` | Read secret metadata and status |
+| `secrets:write` | Create, update, and delete secrets |
+| `system:read` | Read system/upgrade information and token metadata |
+| `system:write` | Create/revoke tokens and acknowledge legacy-secret verification |
+| `updates:read` | Read image-update status |
+| `updates:write` | Request scans and apply image updates |
+| `webhooks:trigger` | Submit repository webhook events |
+
+Tokens require an expiry no more than 366 days after creation. Use the dedicated `webhooks:trigger` permission for Gitea rather than unrelated API permissions.
+
+## Secrets
+
+Dirigent stores secret values with versioned authenticated encryption. The 4.0 storage key is generated automatically for a fresh installation or can be supplied through a key file; the database and matching key are sensitive recovery assets.
+
+- Secret list responses never contain stored values.
+- `MISSING` is different from an intentionally stored empty string.
+- Missing legacy values block all start paths for associated deployments.
+- Restoring a value, deleting the secret, or removing its association removes the block.
+- Key rotation is an offline server-side operation and must be performed while Dirigent is stopped.
+
+Never expose the Docker socket or secret storage directory to untrusted workloads.
+
+## Image updates
+
+By default, Dirigent discovers newer images every three hours and automatically downloads discovered images for the affected Compose service. Automatic pulling does not recreate or restart containers.
+
+Open **Updates** to scan, review candidates, and explicitly apply an update. Applying pulls and recreates only the selected service. Successful applications are removed from the update list; failed applications remain visible with an error.
+
+| Variable | Default | Meaning |
+|---|---:|---|
+| `DIRIGENT_UPDATES_DISABLED` | `false` | Disable requested and scheduled discovery |
+| `DIRIGENT_UPDATES_AUTO_PULL` | `true` | Download discovered images automatically |
+| `DIRIGENT_UPDATE_RATE` | `3` | Discovery interval in hours |
+
+The machine-token scopes are `updates:read` and `updates:write`. Existing installations that completed 4.0 migration do not automatically regain update records or scopes removed during that migration; grant them explicitly when needed.
+
+## Private registries
+
+Configure registry credentials with matching indexes:
+
+```yaml
+services:
+  dirigent:
+    environment:
+      - DIRIGENT_REGISTRIES_0_HOST=gitea.example.com
+      - DIRIGENT_REGISTRIES_0_USERNAME=deploy-user
+      - DIRIGENT_REGISTRIES_0_PASSWORD=<token>
+      - DIRIGENT_REGISTRIES_1_HOST=ghcr.io
+      - DIRIGENT_REGISTRIES_1_USERNAME=<username>
+      - DIRIGENT_REGISTRIES_1_PASSWORD=<token>
+```
+
+Registry hostnames are matched against image references. Store credentials outside Git and rotate them independently.
+
+## Webhooks
+
+Configure a Gitea webhook with:
+
+```text
+POST https://<dirigent-host>/api/v1/gitea
+Authorization: Bearer <webhook-token>
+```
+
+Use a machine token with only `webhooks:trigger`. The endpoint expects JSON containing `ref` and `repository.clone_url`.
+
+- A clone URL equal to the deployment-list repository requests reconciliation.
+- Other clone URLs trigger matching deployment source/ref starts.
+- Repeated requests are processed repeatedly; no webhook deduplication is performed.
+
+Use HTTPS and restrict network reachability. Payload HMAC signatures are not required or verified.
+
+## Native HTTPS
+
+Dirigent serves HTTPS on port `8443` by default. On a fresh installation it generates a self-signed certificate and private key under `/app/data/tls`, protects its key material, and reuses it after restarts.
+
+Set `DIRIGENT_TLS_HOSTNAMES` before first start if clients use configured DNS names or IP addresses:
+
+```text
+DIRIGENT_TLS_HOSTNAMES=dirigent.example.com,192.0.2.10
+```
+
+Generated certificates rotate automatically before expiry. Bring-your-own PKCS#12 certificates are also supported:
+
+```text
+SERVER_SSL_KEY_STORE=file:/run/secrets/dirigent.p12
+SERVER_SSL_KEY_STORE_PASSWORD=<password>
+SERVER_SSL_KEY_STORE_TYPE=PKCS12
+```
+
+For a trusted TLS-terminating reverse proxy, set:
+
+```text
+DIRIGENT_TLS_ENABLED=false
+```
+
+and keep the HTTP upstream on port `8080` unreachable from untrusted networks.
+
+## Federation
+
+Federation can let one dashboard select and operate several Dirigent 4.0 instances. Add one remote entry per instance:
+
+```text
+DIRIGENT_FEDERATION_INSTANCES_0_ID=office
+DIRIGENT_FEDERATION_INSTANCES_0_BASE_URL=https://office.example.com:8443
+DIRIGENT_FEDERATION_INSTANCES_0_TOKEN=<remote-machine-token>
+DIRIGENT_FEDERATION_INSTANCES_0_CERTIFICATE_SHA256=<optional-leaf-fingerprint>
+```
+
+Create the remote token with only the workflows it needs. A normal remote workflow credential should include:
+
+- `deployments:read` and `deployments:write`
+- `secrets:read` and `secrets:write`
+- `system:read`
+- `updates:read` and `updates:write` where image updates are used
+
+A federation credential can create remote tokens only within its own permission set. It can revoke remote tokens only when `system:write` is granted. Mixed 3.x/4.0 federation is unsupported. Local account and OIDC administration remain on each instance.
+
+For a generated self-signed certificate, obtain and configure the leaf SHA-256 fingerprint only after verifying it through trusted access to the remote host. Updating or replacing the remote certificate requires a secure pin update.
+
+## Notifications
+
+Configure Gotify for deployment and image-update notices:
+
+```text
+DIRIGENT_GOTIFY_BASEURL=https://gotify.example.com
+DIRIGENT_GOTIFY_TOKEN=<application-token>
+DIRIGENT_INSTANCENAME=homelab
+```
+
+Notices identify the originating instance and are sent for deployment state changes and discovered, applied, or failed image updates. Dirigent also sends one hourly notice listing expired, non-revoked machine tokens when any exist.
+
+## Upgrade and migration
+
+Before upgrading to 4.0:
+
+1. Stop the existing service.
+2. Retain a copy of the database and the existing 3.x secret key.
+3. Back up the `/app/data` volume and `/app/deployments` configuration/checkouts.
+4. Review [upgrading from 3.x to 4.0](docs/upgrading-to-4.0.md).
+5. Start 4.0 and verify dashboard login, deployments, secrets, image updates, and integrations.
+
+On first 4.0 startup, Dirigent creates a protected database backup before migration, migrates secrets, and completes recovery work before serving HTTP or scheduling reconciliation. The backup remains until an operator explicitly removes it. If migration cannot decrypt legacy values, it fails closed by default; a documented one-time migration-without-values option marks affected values missing and blocks every applicable deployment start.
+
+The legacy key setting `DIRIGENT_SECRETS_ENCRYPTION_KEY` remains compatible with 3.x migration only. 4.0 uses generated or operator-managed authenticated-encryption storage keys for normal secret operations.
+
+Older installations upgrading to 4.0 should keep native HTTPS reverse-proxy behavior in mind: set `DIRIGENT_TLS_ENABLED=false` explicitly if the proxy continues to terminate TLS at the HTTP backend.
+
+## Configuration reference
+
+### Core
+
+| Variable | Default | Meaning |
+|---|---:|---|
+| `DIRIGENT_DEPLOYMENTS_GIT_URL` | required | Deployment-list Git repository URL |
+| `DIRIGENT_GIT_AUTHTOKEN` | unset | Token for private Git repositories |
+| `DIRIGENT_INSTANCENAME` | `Unknown Instance` | Human-readable instance name |
+| `DIRIGENT_COMPOSE_COMMAND` | `docker compose` | Compose command used for orchestration |
+| `DIRIGENT_HOST_DEPLOYMENTS_DIR` | Docker volume-derived path | Host path used by Compose mount variables |
+
+### Synchronization and updates
+
+| Variable | Default | Meaning |
+|---|---:|---|
+| `DIRIGENT_START_ALL_ON_STARTUP` | `true` | Start configured deployments during startup reconciliation |
+| `DIRIGENT_DEPLOYMENTS_SCHEDULE_ENABLED` | `true` | Enable scheduled reconciliation |
+| `DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON` | `0 */5 * * * *` | Reconciliation schedule |
+| `DIRIGENT_UPDATES_DISABLED` | `false` | Disable image-update discovery |
+| `DIRIGENT_UPDATES_AUTO_PULL` | `true` | Pull discovered images automatically |
+| `DIRIGENT_UPDATE_RATE` | `3` | Discovery interval in hours |
 
 ### Authentication
 
-- `POST /api/v1/auth/login` accepts form fields `username` and `password` and establishes a browser session. Fetch `GET /api/v1/auth/csrf` first; send the returned cookie/header pair on state-changing browser requests.
-- `GET /api/v1/auth/me` returns the current authenticated identity.
-- `POST /api/v1/auth/logout` ends the browser session.
-- `GET /api/v1/auth/options` reports whether local login and OIDC are enabled.
-- `GET /api/v1/auth/tokens` lists token metadata. `POST /api/v1/auth/tokens` issues a token and returns the secret once. `DELETE /api/v1/auth/tokens/{id}` revokes it. These management endpoints require a human administrator session.
-- Machine tokens use `Authorization: Bearer <token>` and are limited to their selected permissions. They do not create browser sessions.
+| Variable | Default | Meaning |
+|---|---:|---|
+| `DIRIGENT_AUTH_COOKIE_SECURE` | `true` | Mark browser session/CSRF cookies Secure |
+| `DIRIGENT_AUTH_LOCAL_LOGIN_ENABLED` | `true` | Allow local password login |
+| `DIRIGENT_OIDC_ENABLED` | `false` | Enable OIDC login |
+| `DIRIGENT_OIDC_CLIENT_ID` | unset | OIDC client ID |
+| `DIRIGENT_OIDC_CLIENT_SECRET` | unset | OIDC client secret |
+| `DIRIGENT_OIDC_ISSUER_URI` | unset | HTTPS OIDC issuer URL |
+| `DIRIGENT_OIDC_SCOPE` | `openid,profile,email` | Requested OIDC scopes |
+| `DIRIGENT_OIDC_REQUIRED_GROUP` | unset | Optional required provider group |
+| `DIRIGENT_OIDC_GROUPS_CLAIM` | `groups` | Claim containing provider groups |
 
-### Image updates
+### HTTPS
 
-- `GET /api/v1/deployment-updates` lists update candidates and retained operation outcomes; it requires `updates:read` or an administrator session.
-- `POST /api/v1/deployment-updates/check` requests discovery and returns whether a scan is running; `GET /api/v1/deployment-updates/check/status` reads that state. Both require the update write/read scope respectively, or an administrator session. Only one scan runs at a time.
-- `POST /api/v1/deployment-updates/run` applies the selected deployment/service/image and returns an empty acknowledgment. Poll the list endpoint for running and final status; successful updates are removed, while failures remain visible.
-- Federation exposes these operations under `/api/v1/federation/instances/{id}/deployment-updates`; the remote token must hold the matching update scope.
+| Variable | Default | Meaning |
+|---|---:|---|
+| `DIRIGENT_TLS_ENABLED` | `true` | Enable native HTTPS |
+| `DIRIGENT_TLS_HOSTNAMES` | `localhost,127.0.0.1` | Names/IPs on the generated certificate |
+| `DIRIGENT_TLS_ROTATION_ENABLED` | `true` | Rotate generated certificates automatically |
+| `DIRIGENT_TLS_ROTATION_RENEW_BEFORE_DAYS` | `30` | Renewal window |
+| `SERVER_SSL_KEY_STORE` | generated | Optional PKCS#12 keystore path |
+| `SERVER_SSL_KEY_STORE_PASSWORD` | unset | Keystore password |
+| `SERVER_SSL_KEY_STORE_TYPE` | `PKCS12` | Keystore type |
 
-### Native HTTPS and certificates
+Dirigent-owned TLS requires JDK 27 compatible behavior. Federation uses TLS 1.3 and prefers the JDK's standard `X25519MLKEM768` key-exchange group when the peer supports it, while retaining verified classical fallback for compatible peers.
 
-Dirigent serves HTTPS on port `8443` by default. On first startup it creates a self-signed certificate and private key under `/app/data/tls` and reuses them on later starts. Keep the `/app/data` volume persistent and accessible only to
+## Security
 
-To use your own certificate, mount a PKCS#12 keystore read-only and configure `SERVER_SSL_KEY_STORE`, `SERVER_SSL_KEY_STORE_PASSWORD`, and `SERVER_SSL_KEY_STORE_TYPE=PKCS12`. To keep TLS at a trusted reverse proxy, set `DIRIGENT_TLS_ENABLED=false`, publish/map the backend's HTTP port (8080 by default), and do not expose it directly to untrusted networks. Existing reverse-proxy installations must set this explicitly before upgrading.
+- Docker socket access grants broad host container control; deploy Dirigent only where that authority is trusted.
+- The dashboard and APIs require an administrator session or a scoped machine token.
+- Use HTTPS and restrict direct network reachability.
+- Keep Git, registry, OIDC, Gotify, federation, database, backup, and encryption credentials in a secret manager.
+- Treat `/app/data` and the 3.x secret key as sensitive, recoverable assets.
+- Avoid including machine tokens in URLs, Git repositories, shell history, logs, or shared shell output.
+- Federation credentials can expose every scope granted to them; grant least privilege and rotate credentials before expiry.
+- Reverse-proxy deployments must protect the HTTP upstream and should not publish it to untrusted networks.
 
-#### Existing reverse-proxy installations
+## API
 
-Before upgrading an installation that currently proxies to Dirigent over HTTP:
+Dirigent provides a versioned REST API for automation. Commands acknowledge acceptance and do not imply that the Compose operation has finished.
 
-1. Add `DIRIGENT_TLS_ENABLED=false` to the Dirigent service environment.
-2. Keep the proxy's upstream on HTTP port `8080`; do not publish that backend port to an untrusted network.
-3. Recreate Dirigent and verify the dashboard and API through the proxy before removing the old container.
+### Authentication
 
-Alternatively, keep native TLS enabled and update the proxy upstream to HTTPS port `8443`, configuring it to trust Dirigent's certificate and verify its hostname.
+| Method | Path | Meaning |
+|---|---|---|
+| `GET` | `/api/v1/auth/options` | Report enabled sign-in methods |
+| `POST` | `/api/v1/auth/login` | Establish a local browser session |
+| `GET` | `/api/v1/auth/csrf` | Obtain CSRF cookie/header values |
+| `GET` | `/api/v1/auth/me` | Return the current identity |
+| `POST` | `/api/v1/auth/logout` | End the browser session |
 
-For a generated self-signed remote, obtain its leaf-certificate fingerprint through trusted local access to that host:
-
-```bash
-docker exec dirigent-app sh -c 'keytool -exportcert -alias dirigent -keystore /app/data/tls/dirigent.p12 -storepass:file /app/data/tls/keystore.password' | sha256sum
-```
-
-Set the resulting 64-character hex value as `DIRIGENT_FEDERATION_INSTANCES_<n>_CERTIFICATE_SHA256` on the hub. This trusts only that leaf certificate; the URL hostname must still match its SAN, and the certificate must be valid. When the certificate is regenerated or replaced, securely update the pin. Do not use a trust-all setting.
-
-Generated certificates rotate automatically: Dirigent checks at startup and every 12 hours (`DIRIGENT_TLS_ROTATION_CHECK_INTERVAL`, ISO-8601 duration) and replaces the certificate when fewer than `DIRIGENT_TLS_ROTATION_RENEW_BEFORE_DAYS` (default 30) remain, without a restart. The new SHA-256 fingerprint is logged at WARN level; securely update every hub pin, since pinned peers fail closed after rotation. Set `DIRIGENT_TLS_ROTATION_ENABLED=false` to disable. Bring-your-own keystores are never rotated automatically. To force rotation, run `docker exec -it dirigent-app java -jar /app/app.jar --spring.profiles.active=production --rotate-tls-certificate`. It replaces the generated certificate immediately, prints the new SHA-256 fingerprint, and refuses when a bring-your-own keystore is configured; a running server loads the new certificate without a restart (with automatic rotation enabled). For multiple installations, a CA-issued BYOC certificate avoids individual leaf-pin updates.
-
-### Federation
-
-Federation is configured on the hub with indexed `DIRIGENT_FEDERATION_INSTANCES_<n>_ID`, `DIRIGENT_FEDERATION_INSTANCES_<n>_BASE_URL`, and `DIRIGENT_FEDERATION_INSTANCES_<n>_TOKEN` environment variables. The base URL must use HTTPS. Create the token on the remote instance with `deployments:read`, `deployments:write`, `secrets:read`, `secrets:write`, and `system:read` for the usual workflows; add `system:write` only if the hub needs to acknowledge legacy-secret verification or manage remote tokens. Existing tokens do not gain permissions automatically: issue a replacement token and update the hub's `_TOKEN` setting. This scope can create tokens only with permissions already held but can revoke any token, including the hub's credential. Grant `webhooks:trigger` only if the hub must create webhook tokens.
-
-The hub exposes instance status at `GET /api/v1/federation/instances` and proxies only the deployment, secret, system-information, upgrade-status, and machine-token workflows under `/api/v1/federation/instances/{id}/...`. Unknown resources are rejected; remote account and OIDC administration are not federated. Remote writes are audited without request bodies or credentials. A remote authentication failure is reported as a gateway error and does not end the hub browser session.
+Machine tokens use `Authorization: Bearer <token>` and the permission named by the protected operation.
 
 ### Deployments
 
-#### Start
+| Method | Path | Scope |
+|---|---|---|
+| `GET` | `/api/v1/deployments` | `deployments:read` or administrator |
+| `POST` | `/api/v1/deployments/{name}/start` | `deployments:write` or administrator |
+| `POST` | `/api/v1/deployments/{name}/stop` | `deployments:write` or administrator |
+| `POST` | `/api/v1/deployments/all/start` | `deployments:write` or administrator |
+| `GET` | `/api/v1/deployment-states` | `deployments:read` or administrator |
 
-**Parameters**
-
-| Parameter       | Description                                          |
-|-----------------|------------------------------------------------------|
-| `forceRecreate=true` | forces recreation of the targeted deployment(s) |
-
-##### All Deployments:
-
-`POST` to `/api/v1/deployments/all/start`
-
-##### Deployment by name:
-
-`POST` to `/api/v1/deployments/{name}/start`
-
-#### Stop
-
-##### Deployment by name:
-
-`POST` to `/api/v1/deployments/{name}/stop`
-
-#### State
-
-`GET` to `/api/v1/deployment-states`
+Lifecycle commands accept `forceRecreate=true` where supported. Observe final progress through `GET /api/v1/deployments`.
 
 ### Secrets
 
-#### Model
+| Method | Path | Scope |
+|---|---|---|
+| `GET` | `/api/v1/secrets` | `secrets:read` or administrator |
+| `PUT` | `/api/v1/secrets/{key}` | `secrets:write` or administrator |
+| `DELETE` | `/api/v1/secrets/{key}` | `secrets:write` or administrator |
 
-```json
-{
-  "key": "string",
-  "value": "string",
-  "environmentVariable": "string",
-  "deployments": ["string"]
-}
+List responses use `valueStatus` (`STORED` or `MISSING`) and set `value` to null. Secret update and deletion requests may include `restartDeployments=true`.
+
+### Image updates
+
+| Method | Path | Scope |
+|---|---|---|
+| `GET` | `/api/v1/deployment-updates` | `updates:read` or administrator |
+| `GET` | `/api/v1/deployment-updates/check/status` | `updates:read` or administrator |
+| `POST` | `/api/v1/deployment-updates/check` | `updates:write` or administrator |
+| `POST` | `/api/v1/deployment-updates/run` | `updates:write` or administrator |
+
+Only one discovery scan runs per instance. Apply responses acknowledge the operation; poll the update list for final outcome.
+
+### Webhooks and system information
+
+| Method | Path | Scope |
+|---|---|---|
+| `POST` | `/api/v1/gitea` | `webhooks:trigger` |
+| `GET` | `/api/v1/system-information` | `system:read` or administrator |
+
+## Development
+
+### Prerequisites
+
+- JDK 27
+- Maven
+- Node.js and npm
+- Git
+- Docker with Compose
+- GNU Make
+
+### Commands
+
+| Command | Purpose |
+|---|---|
+| `make dev` | Run the backend on `127.0.0.1:8080` and frontend on `http://localhost:4200` |
+| `make scenario` | Load a scenario from `dev/scenarios`; default: `basic` |
+| `make reset` | Remove local database, secrets, tokens, checkouts, and test scenario state |
+| `make test` | Run backend tests, frontend lint/tests, and the frontend production build |
+
+The dev profile creates `admin / admin` only for the local test environment. Test state is stored under `dev/.state` and is not included in the production image. Backend tests that require Docker need Docker running.
+
+Fresh local start:
+
+```bash
+make reset
+make dev
 ```
 
-#### Get Secrets
+Stop `make dev` before running `make reset`.
 
-`GET` to `/api/v1/secrets`
+## Repository structure
 
-#### Save Secret
-
-`PUT` to `/api/v1/secrets/{key}`
-
-#### Delete Secret
-
-`DELETE` to `/api/v1/secrets/{iey}`
-
-## Develop
-
-### Manual test environment
-
-Runs the current working tree locally with authentication, isolated from real data. Requires Java, Maven, Node/npm, `make`, Git, and Docker with Compose (for deployments).
-
-| Command         | Purpose                                                                              |
-|-----------------|--------------------------------------------------------------------------------------|
-| `make dev`      | Start backend (`127.0.0.1:8080`) and dashboard (`http://localhost:4200`); loads the `basic` scenario if none is loaded |
-| `make scenario` | Load a test scenario (default `basic`, see `dev/scenarios`); then restart `make dev` |
-| `make reset`    | Erase all local test data; refuses to run while the backend is running               |
-| `make test`     | Run backend tests, frontend lint and tests, and the frontend production build                                |
-
-- Sign in with `admin` / `admin`. This account exists only in this environment (`dev` profile, test sources) and is never part of the production image.
-- All state (database, secrets, tokens, cloned configuration and deployments) lives in `dev/.state` and is git-ignored. `make reset` deletes it; containers already started by a scenario are not removed.
-- Scenarios are local Git repositories built from `dev/scenarios/<name>`: `config/deployments.yml` plus one folder per deployment under `repos/`. Add a folder there to create a new scenario, then run `make scenario SCENARIO=<name>`.
-- Backend tests that need Docker fail when Docker is not running.
-- Requires JDK 27 (see `java.version` in `backend/pom.xml`).
-
-Fresh start: stop `make dev`, then `make reset dev`.
+```text
+backend/   Spring Boot service, APIs, persistence, orchestration
+frontend/  Angular operator dashboard
+assets/    Screenshots and branding assets
+context/   Normative project requirements and architecture context
+docs/      Upgrade and operational guides
+dev/       Local scenarios and development helpers
+```
 
 ## Roadmap
 
-The roadmap separates planned work from delivered capabilities.
+Delivered capabilities include authentication, machine-token scopes, 4.0 federation and instance versions, native HTTPS, image-update discovery/application, deployment and image-update notifications, and the automated test/release gate.
 
-### Planned
+Remaining improvements, with scope to be defined before implementation, include:
 
-- [ ] Expand automated test coverage for deployment lifecycle and API integration gaps
-- [ ] Reduce the initial frontend bundle size
-- [ ] Add cleanups (i. e. `docker system prune` or `docker volume prune`)
-- [ ] Add backup and restore support
-- [ ] Add a single repo mode
-- [ ] Improve path handling for deployment-related files in repositories
-- [ ] Validate deployment configuration and recover safely from invalid changes
-- [ ] Improve secret encryption and add key rotation
-- [ ] Improve certificate rotation experience
-- [ ] Improve notifications
-- [ ] Show more information about instances, including their version
-- [x] Identify the affected instance clearly in notifications
-- [ ] Support additional notification destinations
-- [ ] Allow unused features to be disabled to reduce resource use
+- Improve certificate-rotation operator experience
+- Add notification destinations beyond Gotify
+- Reduce the initial frontend bundle size
+- Add backup and restore support beyond the protected 4.0 upgrade backup
+- Validate deployment configuration and provide safe recovery from invalid changes
 
-### Achieved
+Detailed scope and acceptance criteria must be agreed before these features are implemented.
 
-- [x] Image-update discovery and operator-triggered application
-- [x] Automated test suite and release gate
-- [x] Gotify deployment, update, and expired-token notifications
-- [x] Native HTTPS with generated or operator-supplied certificates
-- [x] Multiple Dirigent hosts (via federation)
-- [x] Authentication (local accounts, OIDC, and scoped machine tokens)
+## Contributing
+
+Before substantial changes:
+
+1. Review the relevant records under `context/`.
+2. Preserve documented security, upgrade, and operator-workflow constraints.
+3. Add or update tests with behavior changes.
+4. Run `make test` and review generated documentation.
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes and the upgrade guides under `docs/` for breaking-release migrations.
