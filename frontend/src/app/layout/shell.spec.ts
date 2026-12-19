@@ -45,6 +45,40 @@ describe('Shell', () => {
     expect(TestBed.inject(FederationTarget).selectedId()).toBe('office');
   });
 
+  it('shows the URL-selected instance when the instance list loads later', async () => {
+    const fixture = render();
+    const directory = TestBed.inject(FederationDirectory);
+    directory.instances.set([]);
+    fixture.detectChanges();
+
+    await TestBed.inject(Router).navigateByUrl('/?instance=office');
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector('select[aria-label="Selected instance"]') as HTMLSelectElement;
+    expect(select.value).toBe('office');
+    directory.instances.set([
+      {id: 'local', instanceName: 'Local', available: true, deployments: [], error: '', version: '4.0'},
+      {id: 'office', instanceName: 'Office', available: true, deployments: [], error: '', version: '4.0'}
+    ]);
+    fixture.detectChanges();
+
+    expect(select.value).toBe('office');
+    expect(select.selectedOptions[0].textContent).toBe('Office');
+  });
+
+  it('updates the visible selection when the URL changes', async () => {
+    const fixture = render();
+    const router = TestBed.inject(Router);
+    const select = fixture.nativeElement.querySelector('select[aria-label="Selected instance"]') as HTMLSelectElement;
+
+    await router.navigateByUrl('/?instance=office');
+    fixture.detectChanges();
+    expect(select.value).toBe('office');
+
+    await router.navigateByUrl('/?instance=local');
+    fixture.detectChanges();
+    expect(select.value).toBe('local');
+  });
+
   it('keeps the current page when switching instance', () => {
     const fixture = render();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

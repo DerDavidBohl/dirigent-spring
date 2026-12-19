@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {AuthService} from '../core/auth/auth.service';
@@ -55,12 +55,12 @@ interface NavItem {
         <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           Instance
           <select aria-label="Selected instance" class="max-w-56 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100"
-                  [value]="target.selectedId()" (change)="selectInstance($any($event.target).value)">
-            @for (instance of directory.instances(); track instance.id) {
-              <option [value]="instance.id" [disabled]="!instance.available">{{ instance.instanceName }}{{ instance.available ? '' : ' (offline)' }}</option>
+                  (change)="selectInstance($any($event.target).value)">
+            @for (id of missingInstanceIds(); track id) {
+              <option [value]="id" [selected]="true" disabled>{{ id === 'local' ? 'Local instance' : id }}</option>
             }
-            @if (directory.instances().length === 0) {
-              <option value="local">Local instance</option>
+            @for (instance of directory.instances(); track instance.id) {
+              <option [value]="instance.id" [selected]="instance.id === target.selectedId()" [disabled]="!instance.available">{{ instance.instanceName }}{{ instance.available ? '' : ' (offline)' }}</option>
             }
           </select>
         </label>
@@ -87,6 +87,10 @@ export class Shell {
   protected readonly theme = inject(ThemeService);
   protected readonly directory = inject(FederationDirectory);
   protected readonly target = inject(FederationTarget);
+  protected readonly missingInstanceIds = computed(() => {
+    const selectedId = this.target.selectedId();
+    return this.directory.instances().some(instance => instance.id === selectedId) ? [] : [selectedId];
+  });
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 

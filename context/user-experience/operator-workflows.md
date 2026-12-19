@@ -126,7 +126,7 @@ When federation is configured, operators can select the local instance or a conf
 
 **Dependencies:** ADR-009, REQ-019, REQ-020, REQ-026, UX-001, UX-005
 
-**Verification expectation:** Frontend tests cover local/remote version states, instance selection, unavailable and unknown versions, stale-data invalidation, and prevention of actions against a changed target.
+**Verification expectation:** Frontend tests cover local/remote version states, instance selection including the dropdown after a bookmarked URL is reloaded and the instance list arrives, unavailable and unknown versions, stale-data invalidation, and prevention of actions against a changed target.
 
 ### Operators can discover and apply image updates
 
