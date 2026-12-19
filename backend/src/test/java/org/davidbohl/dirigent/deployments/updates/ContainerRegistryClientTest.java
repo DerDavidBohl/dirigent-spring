@@ -63,6 +63,36 @@ class ContainerRegistryClientTest {
         server.verify();
     }
 
+    @Test
+    void readsOciVersionFromAuthenticatedConfigBlob() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://registry.example/v2/"))
+                .andRespond(withSuccess());
+        server.expect(requestTo("https://registry.example/v2/team/app/blobs/sha256:abc"))
+                .andExpect(header("Authorization", "Basic dXNlcjp0b2tlbg=="))
+                .andRespond(withSuccess("{\"config\":{\"Labels\":{\"org.opencontainers.image.version\":\"2.4.0\"}}}", MediaType.APPLICATION_JSON));
+
+        ContainerRegistryClient client = new ContainerRegistryClient(properties(), builder.build());
+        assertEquals("2.4.0", client.getImageVersion(
+                new DockerImageReference("https://registry.example/v2", "team/app", "latest"), "sha256:abc"));
+        server.verify();
+    }
+
+    @Test
+    void returnsNoVersionWhenConfigBlobIsUnavailable() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://registry.example/v2/")).andRespond(withSuccess());
+        server.expect(requestTo("https://registry.example/v2/team/app/blobs/sha256:abc"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        ContainerRegistryClient client = new ContainerRegistryClient(properties(), builder.build());
+        org.junit.jupiter.api.Assertions.assertNull(client.getImageVersion(
+                new DockerImageReference("https://registry.example/v2", "team/app", "latest"), "sha256:abc"));
+        server.verify();
+    }
+
     private static RegistryAuthProperties properties() {
         RegistryAuthProperties.Registry registry = new RegistryAuthProperties.Registry();
         registry.setHost("registry.example");

@@ -38,8 +38,16 @@ public class ProcessRunner {
         return executeInternal(commandParts, workingDirectory, 0, env, null);
     }
 
+    public ProcessResult executeCommand(List<String> commandParts, File workingDirectory, Map<String, String> env, long timeoutMs) {
+        return executeInternal(commandParts, workingDirectory, timeoutMs, env, null);
+    }
+
     public ProcessResult executeCommandWithStdin(List<String> commandParts, String stdin) {
         return executeInternal(commandParts, new File(System.getProperty("user.dir")), 0, Map.of(), stdin);
+    }
+
+    public ProcessResult executeCommandWithStdin(List<String> commandParts, String stdin, long timeoutMs) {
+        return executeInternal(commandParts, new File(System.getProperty("user.dir")), timeoutMs, Map.of(), stdin);
     }
 
     // COD-002: Centralize external command execution for explicit, testable operation flows.
@@ -59,6 +67,7 @@ public class ProcessRunner {
 
     Process process = null;
     int exitCode = 1;
+    boolean timedOut = false;
     StringBuilder stdout = new StringBuilder();
     StringBuilder stderr = new StringBuilder();
 
@@ -82,6 +91,7 @@ public class ProcessRunner {
             : process.waitFor() >= 0;
         
         if (!finished) {
+            timedOut = true;
             log.warn("Process timed out: {}", displayCommand);
             process.destroyForcibly();
             process.waitFor(5, TimeUnit.SECONDS);
@@ -112,7 +122,7 @@ public class ProcessRunner {
                 redact(stdout.toString().trim()), redact(stderr.toString().trim()));
     }
 
-    return new ProcessResult(exitCode, stdout.toString().trim(), stderr.toString().trim());
+    return new ProcessResult(exitCode, stdout.toString().trim(), stderr.toString().trim(), timedOut);
 }
 
     // SEC-006: Mask credentials embedded in URLs before they reach logs.

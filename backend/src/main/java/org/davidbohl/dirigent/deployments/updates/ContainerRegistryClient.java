@@ -69,6 +69,33 @@ public class ContainerRegistryClient {
         return getManifestConfigDigest(image, authorization);
     }
 
+    public String getImageVersion(DockerImageReference image, String digest) {
+        try {
+            URI endpoint = URI.create(image.registryEndpoint());
+            if (!"https".equalsIgnoreCase(endpoint.getScheme()) || endpoint.getHost() == null) {
+                throw new IllegalArgumentException("Container registry must use HTTPS");
+            }
+            var credentials = registryAuthProperties.findByHost(endpoint.getAuthority());
+            String authorization = getAuthorizationHeader(image, credentials.orElse(null));
+            String repository = java.util.Arrays.stream(image.repository().split("/"))
+                    .map(part -> UriUtils.encodePathSegment(part, StandardCharsets.UTF_8))
+                    .collect(java.util.stream.Collectors.joining("/"));
+            String url = image.registryEndpoint() + "/" + repository + "/blobs/"
+                    + UriUtils.encodePathSegment(digest, StandardCharsets.UTF_8);
+            String body = restClient.get().uri(url).headers(headers -> {
+                if (authorization != null) {
+                    headers.set(HttpHeaders.AUTHORIZATION, authorization);
+                }
+            }).retrieve().body(String.class);
+            JsonNode version = objectMapper.readTree(body).path("config").path("Labels")
+                    .path("org.opencontainers.image.version");
+            return version.isTextual() && !version.asText().isBlank() ? version.asText() : null;
+        } catch (Exception exception) {
+            log.debug("Could not read image version label for {}", image.repository());
+            return null;
+        }
+    }
+
     private String getAuthorizationHeader(DockerImageReference image, RegistryAuthProperties.Registry credentials) {
         HttpHeaders headers = new HttpHeaders();
         if (credentials != null) {

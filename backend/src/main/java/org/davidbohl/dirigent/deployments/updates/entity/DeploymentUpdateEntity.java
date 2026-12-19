@@ -28,6 +28,8 @@ public class DeploymentUpdateEntity {
     private String deploymentName;
     private String service;
     private String image;
+    private String digest;
+    private String version;
     private boolean isRunning;
 
     @Enumerated(EnumType.STRING)
@@ -41,6 +43,7 @@ public class DeploymentUpdateEntity {
     public enum Status {
         DISCOVERED,
         PULLING,
+        APPLY_QUEUED,
         PULLED,
         PULL_FAILED,
         RUNNING,

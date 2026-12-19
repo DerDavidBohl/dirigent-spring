@@ -1,4 +1,5 @@
 import java.io.IOException;
+import java.io.File;
 import java.util.List;
 import java.util.Map;
 
@@ -27,6 +28,15 @@ public class ProcessRunnerTest {
                 ProcessRunner.redact("git clone https://user:token@github.com/o/r.git"));
         Assertions.assertEquals("git clone https://github.com/o/r.git",
                 ProcessRunner.redact("git clone https://github.com/o/r.git"));
+    }
+
+    @Test
+    void terminatesACommandThatExceedsItsTimeout() {
+        ProcessRunner runner = new ProcessRunner();
+        ProcessResult result = runner.executeCommand(List.of("cat"), new File("."), Map.of(), 200);
+
+        Assertions.assertTrue(result.timedOut());
+        Assertions.assertNotEquals(0, result.exitCode());
     }
 
 }

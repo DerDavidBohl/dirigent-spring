@@ -208,4 +208,45 @@ class DeploymentUpdateServiceTest {
                 () -> service.runDeploymentUpdate(new DeploymentUpdateDto(
                         "api", "web", "example.test/app:latest", false, "DISCOVERED", null)));
     }
+
+    @Test
+    void queuesApplyWhileImageIsPulling() {
+        DeploymentUpdateEntity update = new DeploymentUpdateEntity();
+        update.setId(UUID.randomUUID());
+        update.setRunning(true);
+        update.setStatus(DeploymentUpdateEntity.Status.PULLING);
+        when(repository.findAllByDeploymentNameAndServiceAndImage("api", "web", "example.test/app:latest"))
+                .thenReturn(List.of(update));
+        when(repository.transitionSelection(org.mockito.ArgumentMatchers.eq("api"),
+                org.mockito.ArgumentMatchers.eq("web"), org.mockito.ArgumentMatchers.eq("example.test/app:latest"),
+                org.mockito.ArgumentMatchers.eq(DeploymentUpdateEntity.Status.PULLING),
+                org.mockito.ArgumentMatchers.eq(DeploymentUpdateEntity.Status.APPLY_QUEUED),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(1);
+
+        service.runDeploymentUpdate(new DeploymentUpdateDto("api", "web", "example.test/app:latest", true, "PULLING", null));
+
+        verify(eventPublisher, org.mockito.Mockito.never())
+                .publishEvent(org.mockito.ArgumentMatchers.any(DeploymentUpdateApplyRequestedEvent.class));
+    }
+
+        @Test
+        void refreshesMetadataAndDownloadedStatusWhenTagMoves() {
+                DeploymentUpdateEntity update = new DeploymentUpdateEntity();
+                update.setDigest("sha256:old");
+                update.setVersion("1.0");
+                update.setStatus(DeploymentUpdateEntity.Status.PULLED);
+                when(configurationProvider.getConfiguration()).thenReturn(new DeploynentConfiguration(List.of(deployment), true));
+                when(discovery.scan(deployment)).thenReturn(new DockerImageUpdateDiscovery.ScanResult(
+                                List.of(new DockerImageUpdateDiscovery.Candidate("api", "web", "example.test/app:latest", "sha256:new", "2.0")), true));
+                when(repository.findAllByDeploymentNameAndServiceAndImage("api", "web", "example.test/app:latest"))
+                                .thenReturn(List.of(update));
+
+                service.scanRequested(new DeploymentUpdateScanRequestedEvent(this));
+
+                assertEquals("sha256:new", update.getDigest());
+                assertEquals("2.0", update.getVersion());
+                assertEquals(DeploymentUpdateEntity.Status.DISCOVERED, update.getStatus());
+                verify(repository).save(update);
+        }
 }

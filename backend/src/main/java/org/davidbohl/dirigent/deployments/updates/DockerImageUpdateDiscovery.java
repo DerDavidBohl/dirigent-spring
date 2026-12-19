@@ -46,7 +46,8 @@ public class DockerImageUpdateDiscovery {
             try {
                 String registryConfigDigest = registryClient.getRegistryDigest(reference.get());
                 if (!registryConfigDigest.equals(container.imageId())) {
-                    Candidate candidate = new Candidate(deployment.name(), container.service(), container.image());
+                        Candidate candidate = new Candidate(deployment.name(), container.service(), container.image(),
+                            registryConfigDigest, registryClient.getImageVersion(reference.get(), registryConfigDigest));
                     candidates.putIfAbsent(candidate.service() + "\n" + candidate.image(), candidate);
                 }
             } catch (RuntimeException exception) {
@@ -58,7 +59,10 @@ public class DockerImageUpdateDiscovery {
         return new ScanResult(new ArrayList<>(candidates.values()), complete);
     }
 
-    public record Candidate(String deploymentName, String service, String image) {
+    public record Candidate(String deploymentName, String service, String image, String digest, String version) {
+        public Candidate(String deploymentName, String service, String image) {
+            this(deploymentName, service, image, null, null);
+        }
     }
 
     public record ScanResult(List<Candidate> updates, boolean complete) {

@@ -46,6 +46,19 @@ describe('Updates', () => {
     expect((el.querySelector('[data-testid=apply-update]') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('shows new image metadata and accepts an update during downloading', () => {
+    const pulling = {...update, status: 'PULLING' as const, isRunning: true,
+      digest: 'sha256:abcdef', version: '2.4.0'};
+    const {fixture, el} = render([pulling]);
+    expect(el.textContent).toContain('sha256:abcdef');
+    expect(el.textContent).toContain('2.4.0');
+    const button = el.querySelector('[data-testid=apply-update]') as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    button.click();
+    fixture.detectChanges();
+    expect(apply).toHaveBeenCalledWith(pulling);
+  });
+
   it('distinguishes automatic pull states from applying an update', () => {
     const pullingUpdates: DeploymentUpdate[] = [
       {...update, status: 'PULLING', isRunning: true, message: 'Downloading image'},

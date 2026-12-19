@@ -6,5 +6,11 @@ public record DeploymentUpdateDto(
         String image,
         boolean isRunning,
         String status,
-        String message) {
+                String message,
+                String digest,
+                String version) {
+        public DeploymentUpdateDto(String deploymentName, String service, String image, boolean isRunning,
+                        String status, String message) {
+                this(deploymentName, service, image, isRunning, status, message, null, null);
+        }
 }

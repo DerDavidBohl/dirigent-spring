@@ -53,12 +53,16 @@ import {StatusLine} from '../../ui/status-line';
               <tr class="border-b border-slate-100 align-top last:border-0 dark:border-slate-800" data-testid="update-row">
                 <td class="px-3 py-2 font-medium">{{ update.deploymentName }}</td>
                 <td class="px-3 py-2">{{ update.service }}</td>
-                <td class="max-w-xs wrap-break-word px-3 py-2"><code>{{ update.image }}</code></td>
+                <td class="max-w-xs wrap-break-word px-3 py-2">
+                  <code>{{ update.image }}</code>
+                  <div class="mt-1 text-xs">Digest: <code>{{ update.digest || 'Unavailable' }}</code></div>
+                  @if (update.version) { <div class="mt-1 text-xs">Version: {{ update.version }}</div> }
+                </td>
                 <td class="px-3 py-2" data-testid="update-status">{{ statusLabel(update) }}</td>
                 <td class="max-w-sm whitespace-pre-wrap wrap-break-word px-3 py-2">{{ update.message || 'A newer image is available' }}</td>
                 <td class="px-3 py-2">
                   <button type="button" class="rounded-md px-3 py-1.5 text-sm font-medium ring-1 ring-slate-300 hover:bg-slate-100 disabled:opacity-50 dark:ring-slate-600 dark:hover:bg-slate-800"
-                      data-testid="apply-update" [disabled]="update.isRunning || busy() !== ''" (click)="apply(update)">
+                      data-testid="apply-update" [disabled]="(update.isRunning && update.status !== 'PULLING') || busy() !== ''" (click)="apply(update)">
                     {{ busy() === updateKey(update) ? 'Applying…' : 'Update' }}
                   </button>
                 </td>
@@ -142,7 +146,7 @@ export class Updates {
   }
 
   protected apply(update: DeploymentUpdate): void {
-    if (update.isRunning) {
+    if (update.isRunning && update.status !== 'PULLING') {
       return;
     }
     this.runAction(this.updateKey(update), () => this.api.apply(update));

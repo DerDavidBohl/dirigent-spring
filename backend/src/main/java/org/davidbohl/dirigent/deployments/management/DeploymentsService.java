@@ -183,6 +183,10 @@ public class DeploymentsService {
      * @param deploymentName
      */
     public ProcessResult runCommandForDeployment(String deploymentName, List<String> commandArgs) {
+        return runCommandForDeployment(deploymentName, commandArgs, 0);
+    }
+
+    public ProcessResult runCommandForDeployment(String deploymentName, List<String> commandArgs, long timeoutMs) {
 
         logger.debug("Running command '{}' for deployment '{}'", String.join(" ", commandArgs), deploymentName);
 
@@ -192,9 +196,9 @@ public class DeploymentsService {
 
         File deploymentDir = new File(deploymentsDirName, deploymentName);
 
-        return processRunner.executeCommand(commandArgs,
-                deploymentDir,
-                environmentVariables);
+        return timeoutMs > 0
+            ? processRunner.executeCommand(commandArgs, deploymentDir, environmentVariables, timeoutMs)
+            : processRunner.executeCommand(commandArgs, deploymentDir, environmentVariables);
 
     }
 

@@ -265,12 +265,13 @@ Never expose the Docker socket or secret storage directory to untrusted workload
 
 By default, Dirigent discovers newer images every three hours and automatically downloads discovered images for the affected Compose service. Automatic pulling does not recreate or restart containers.
 
-Open **Updates** to scan, review candidates, and explicitly apply an update. Applying pulls and recreates only the selected service. Successful applications are removed from the update list; failed applications remain visible with an error.
+Open **Updates** to scan, review each new image's configuration digest and available OCI version label, and explicitly apply an update. The label is omitted when unavailable. An update requested during an automatic download is queued until the download succeeds; a failed or timed-out download remains visible and does not apply the update. Timed-out downloads can be retried on a later scan. Applying pulls and recreates only the selected service. Successful applications are removed from the update list; failed applications remain visible with an error.
 
 | Variable | Default | Meaning |
 |---|---:|---|
 | `DIRIGENT_UPDATES_DISABLED` | `false` | Disable requested and scheduled discovery |
 | `DIRIGENT_UPDATES_AUTO_PULL` | `true` | Download discovered images automatically |
+| `DIRIGENT_UPDATES_PULL_TIMEOUT_SECONDS` | `900` | Maximum time in seconds for automatic registry logins and the image download together; must be positive |
 | `DIRIGENT_UPDATE_RATE` | `3` | Discovery interval in hours |
 
 The machine-token scopes are `updates:read` and `updates:write`. Existing installations that completed 4.0 migration do not automatically regain update records or scopes removed during that migration; grant them explicitly when needed.
@@ -407,6 +408,7 @@ Older installations upgrading to 4.0 should keep native HTTPS reverse-proxy beha
 | `DIRIGENT_DEPLOYMENTS_SCHEDULE_CRON` | `0 */5 * * * *` | Reconciliation schedule |
 | `DIRIGENT_UPDATES_DISABLED` | `false` | Disable image-update discovery |
 | `DIRIGENT_UPDATES_AUTO_PULL` | `true` | Pull discovered images automatically |
+| `DIRIGENT_UPDATES_PULL_TIMEOUT_SECONDS` | `900` | Timeout in seconds for automatic pull authentication and download |
 | `DIRIGENT_UPDATE_RATE` | `3` | Discovery interval in hours |
 
 ### Authentication

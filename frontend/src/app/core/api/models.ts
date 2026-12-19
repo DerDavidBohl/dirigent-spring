@@ -9,8 +9,10 @@ export interface DeploymentUpdate {
   deploymentName: string;
   service: string;
   image: string;
+  digest?: string | null;
+  version?: string | null;
   isRunning: boolean;
-  status: 'DISCOVERED' | 'PULLING' | 'PULLED' | 'PULL_FAILED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+  status: 'DISCOVERED' | 'PULLING' | 'APPLY_QUEUED' | 'PULLED' | 'PULL_FAILED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
   message: string | null;
 }
 

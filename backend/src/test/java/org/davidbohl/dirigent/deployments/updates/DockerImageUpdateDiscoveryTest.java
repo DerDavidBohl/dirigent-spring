@@ -31,13 +31,15 @@ class DockerImageUpdateDiscoveryTest {
                 new DockerImageContainer("worker", "example.test/worker:latest", "sha256:same")));
         when(registryClient.getRegistryDigest(DockerImageReference.parse("example.test/app:latest").orElseThrow()))
                 .thenReturn("sha256:new");
+        when(registryClient.getImageVersion(DockerImageReference.parse("example.test/app:latest").orElseThrow(), "sha256:new"))
+                .thenReturn("2.4.0");
         when(registryClient.getRegistryDigest(DockerImageReference.parse("example.test/worker:latest").orElseThrow()))
                 .thenReturn("sha256:same");
 
         var result = discovery.scan(deployment);
 
         assertTrue(result.complete());
-        assertEquals(List.of(new DockerImageUpdateDiscovery.Candidate("api", "web", "example.test/app:latest")),
+        assertEquals(List.of(new DockerImageUpdateDiscovery.Candidate("api", "web", "example.test/app:latest", "sha256:new", "2.4.0")),
                 result.updates());
     }
 

@@ -86,6 +86,16 @@ class DockerRegistryAuthServiceTest {
         assertDoesNotThrowForIncompleteRegistry(null, "user", "token");
     }
 
+        @Test
+        void reportsLoginTimeoutForAutomaticPull() {
+        RegistryAuthProperties properties = properties(registry("registry.example.com", "user", "token"));
+        when(processRunner.executeCommandWithStdin(anyList(), anyString(), org.mockito.ArgumentMatchers.anyLong()))
+            .thenReturn(new ProcessResult(137, "", "", true));
+
+        org.junit.jupiter.api.Assertions.assertThrows(ImagePullTimeoutException.class,
+            () -> new DockerRegistryAuthService(properties, processRunner).loginToConfiguredRegistries(1000));
+        }
+
     @Test
     void doesNotThrowForMissingUsername() {
         assertDoesNotThrowForIncompleteRegistry("registry.example.com", null, "token");

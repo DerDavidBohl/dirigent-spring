@@ -112,6 +112,11 @@ public class DeploymentUpdateService {
         if (request == null || request.deploymentName() == null || request.service() == null || request.image() == null) {
             throw new IllegalArgumentException("An update selection is required");
         }
+        if (repository.transitionSelection(request.deploymentName(), request.service(), request.image(),
+                DeploymentUpdateEntity.Status.PULLING, DeploymentUpdateEntity.Status.APPLY_QUEUED,
+                "Update queued until image download completes", Instant.now()) > 0) {
+            return;
+        }
         DeploymentUpdateEntity update = repository.findAllByDeploymentNameAndServiceAndImage(
                         request.deploymentName(), request.service(), request.image()).stream()
                 .findFirst()
@@ -134,7 +139,8 @@ public class DeploymentUpdateService {
         for (DeploymentUpdateEntity update : repository.findAll()) {
             if (update.isRunning()) {
                 update.setRunning(false);
-                boolean pullWasInterrupted = update.getStatus() == DeploymentUpdateEntity.Status.PULLING;
+                boolean pullWasInterrupted = update.getStatus() == DeploymentUpdateEntity.Status.PULLING
+                    || update.getStatus() == DeploymentUpdateEntity.Status.APPLY_QUEUED;
                 update.setStatus(pullWasInterrupted
                     ? DeploymentUpdateEntity.Status.PULL_FAILED
                     : DeploymentUpdateEntity.Status.FAILED);
@@ -165,6 +171,8 @@ public class DeploymentUpdateService {
                 update.setDeploymentName(candidate.deploymentName());
                 update.setService(candidate.service());
                 update.setImage(candidate.image());
+                update.setDigest(candidate.digest());
+                update.setVersion(candidate.version());
                 update.setStatus(DeploymentUpdateEntity.Status.DISCOVERED);
                 update.setMessage("A newer image is available");
                 update.setUpdatedAt(Instant.now());
@@ -174,6 +182,19 @@ public class DeploymentUpdateService {
                 notificationService.sendNotice(
                     "Image update available: " + candidate.deploymentName() + "/" + candidate.service(),
                     candidate.image());
+            }
+            for (DeploymentUpdateEntity update : updates) {
+                if (!update.isRunning() && (!java.util.Objects.equals(update.getDigest(), candidate.digest())
+                        || !java.util.Objects.equals(update.getVersion(), candidate.version()))) {
+                    if (update.getStatus() == DeploymentUpdateEntity.Status.PULLED
+                            && !java.util.Objects.equals(update.getDigest(), candidate.digest())) {
+                        update.setStatus(DeploymentUpdateEntity.Status.DISCOVERED);
+                        update.setMessage("A newer image is available");
+                    }
+                    update.setDigest(candidate.digest());
+                    update.setVersion(candidate.version());
+                    repository.save(update);
+                }
             }
             if (autoPullEnabled) {
                 updates.stream()
@@ -209,6 +230,6 @@ public class DeploymentUpdateService {
     private static DeploymentUpdateDto toDto(DeploymentUpdateEntity update) {
         return new DeploymentUpdateDto(update.getDeploymentName(), update.getService(), update.getImage(),
                 update.isRunning(), update.getStatus() == null ? "DISCOVERED" : update.getStatus().name(),
-                update.getMessage());
+                update.getMessage(), update.getDigest(), update.getVersion());
     }
 }
