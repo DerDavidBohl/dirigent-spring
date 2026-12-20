@@ -104,10 +104,12 @@ Use the standard JDK 27 JSSE TLS implementation for Dirigent-owned HTTPS. Config
 
 Organize backend code around deployment management, image updates, secrets, authentication, federation, and system operations. Integrations used by multiple deployment capabilities belong at their shared boundary. Deployment state is expressed independently of its persistence representation, and federation consumes an explicit deployment overview rather than persistence internals.
 
+Within authentication, keep local accounts, external identity, machine tokens, and login protection as identifiable capabilities. Shared web security composes those capabilities, and authentication and token administration expose separate responsibilities while retaining their existing API contracts.
+
 **Rationale:** Capability-oriented boundaries make ownership and dependencies easier to understand without imposing a uniform layered structure on every feature.
 
-**Constraints:** Refactoring these boundaries must preserve API contracts, persisted state, and database upgrade and recovery ordering.
+**Constraints:** Refactoring these boundaries must preserve API contracts, authentication and authorization behavior, persisted state, and database upgrade and recovery ordering.
 
 **Dependencies:** ADR-001, ADR-005, ADR-009, COD-002, COD-004
 
-**Verification expectation:** Architecture review confirms dependency direction and focused tests cover deployment state, federation, registry integration, secrets, and startup migration behavior.
+**Verification expectation:** Architecture review confirms dependency direction and focused tests cover deployment state, federation, registry integration, secrets, authentication, authorization, and startup migration behavior.

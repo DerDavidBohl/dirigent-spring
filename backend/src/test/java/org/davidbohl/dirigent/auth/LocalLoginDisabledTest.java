@@ -12,6 +12,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Map;
 
+import org.davidbohl.dirigent.auth.account.LocalAccountUserDetailsService;
+import org.davidbohl.dirigent.auth.api.AuthController;
+import org.davidbohl.dirigent.auth.login.LoginAttemptRateLimiter;
+import org.davidbohl.dirigent.auth.oidc.AuthenticatedOidcUserService;
+import org.davidbohl.dirigent.auth.security.SecurityConfiguration;
+import org.davidbohl.dirigent.auth.token.MachineTokenIntrospector;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -39,8 +45,6 @@ class LocalLoginDisabledTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockitoBean
-    private MachineTokenService tokenService;
     @MockitoBean
     private MachineTokenIntrospector tokenIntrospector;
     @MockitoBean

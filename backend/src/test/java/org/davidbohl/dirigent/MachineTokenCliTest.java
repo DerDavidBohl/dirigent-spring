@@ -11,9 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Set;
 
-import org.davidbohl.dirigent.auth.MachineTokenService;
-import org.davidbohl.dirigent.auth.dto.MachineTokenCreateRequest;
-import org.davidbohl.dirigent.auth.dto.MachineTokenCreatedResponse;
+import org.davidbohl.dirigent.auth.token.MachineTokenService;
+import org.davidbohl.dirigent.auth.token.dto.MachineTokenCreateRequest;
+import org.davidbohl.dirigent.auth.token.dto.MachineTokenCreatedResponse;
 import org.junit.jupiter.api.Test;
 
 class MachineTokenCliTest {

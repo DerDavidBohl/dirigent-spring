@@ -17,8 +17,16 @@ import java.util.Set;
 
 import jakarta.servlet.http.Cookie;
 
-import org.davidbohl.dirigent.auth.dto.MachineTokenCreatedResponse;
-import org.davidbohl.dirigent.auth.dto.MachineTokenSummary;
+import org.davidbohl.dirigent.auth.account.LocalAccountUserDetailsService;
+import org.davidbohl.dirigent.auth.api.AuthController;
+import org.davidbohl.dirigent.auth.login.LoginAttemptRateLimiter;
+import org.davidbohl.dirigent.auth.token.dto.MachineTokenCreatedResponse;
+import org.davidbohl.dirigent.auth.token.dto.MachineTokenSummary;
+import org.davidbohl.dirigent.auth.oidc.AuthenticatedOidcUserService;
+import org.davidbohl.dirigent.auth.security.SecurityConfiguration;
+import org.davidbohl.dirigent.auth.token.MachineTokenIntrospector;
+import org.davidbohl.dirigent.auth.token.MachineTokenService;
+import org.davidbohl.dirigent.auth.token.api.MachineTokenController;
 
 import org.davidbohl.dirigent.deployments.management.GiteaDeploymentsController;
 import org.davidbohl.dirigent.deployments.updates.api.DeploymentUpdateController;
@@ -43,7 +51,7 @@ import org.springframework.security.oauth2.server.resource.introspection.OAuth2I
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(controllers = {AuthController.class, SecretController.class, GiteaDeploymentsController.class,
+@WebMvcTest(controllers = {AuthController.class, MachineTokenController.class, SecretController.class, GiteaDeploymentsController.class,
         FederationController.class, UpgradeStatusController.class, DeploymentUpdateController.class},
         properties = "spring.datasource.url=")
 @Import(SecurityConfiguration.class)
@@ -348,6 +356,25 @@ class SecurityAuthorizationTest {
                 org.mockito.Mockito.verify(tokenService).revoke(991L);
                 org.mockito.Mockito.verify(tokenService, org.mockito.Mockito.never()).revoke(992L);
             }
+
+    @Test
+    void tokenAdministrationPreservesBadRequestAndNotFoundResponses() throws Exception {
+        when(tokenIntrospector.introspect("system-write-token")).thenReturn(principal("system:write"));
+        when(tokenService.create(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .thenThrow(new IllegalArgumentException("invalid token"));
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("missing token")).when(tokenService).revoke(991L);
+
+        mockMvc.perform(post("/api/v1/auth/tokens")
+                        .header("Authorization", "Bearer system-write-token")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"invalid\",\"permissions\":[\"system:write\"]}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                        "/api/v1/auth/tokens/991")
+                        .header("Authorization", "Bearer system-write-token"))
+                .andExpect(status().isNotFound());
+    }
 
     @Test
     void allowsOidcAdministratorToCreateTokensWithAngularCookieCsrfHeader() throws Exception {

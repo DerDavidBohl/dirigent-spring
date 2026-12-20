@@ -1,9 +1,9 @@
 package org.davidbohl.dirigent;
 
-import org.davidbohl.dirigent.auth.OperatorAccountService;
-import org.davidbohl.dirigent.auth.MachineTokenService;
-import org.davidbohl.dirigent.auth.dto.MachineTokenCreateRequest;
-import org.davidbohl.dirigent.auth.dto.MachineTokenCreatedResponse;
+import org.davidbohl.dirigent.auth.account.OperatorAccountService;
+import org.davidbohl.dirigent.auth.token.MachineTokenService;
+import org.davidbohl.dirigent.auth.token.dto.MachineTokenCreateRequest;
+import org.davidbohl.dirigent.auth.token.dto.MachineTokenCreatedResponse;
 import org.davidbohl.dirigent.config.TlsBootstrapEnvironmentPostProcessor;
 import org.davidbohl.dirigent.federation.FederationProperties;
 import org.davidbohl.dirigent.deployments.registry.RegistryAuthProperties;
