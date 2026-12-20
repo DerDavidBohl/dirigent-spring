@@ -6,6 +6,7 @@ import {CreatedMachineToken, MachineToken} from '../../core/api/models';
 import {TokensApi} from '../../core/api/tokens-api';
 import {FederationDirectory} from '../../core/federation/federation-directory';
 import {FederationTarget} from '../../core/federation/federation-target';
+import {RequestGeneration} from '../../core/request-generation';
 
 const PERMISSIONS = [
   {value: 'deployments:read', label: 'Read deployments'},
@@ -167,8 +168,8 @@ export class Tokens {
   protected readonly error = signal('');
   protected readonly busy = signal(false);
   protected readonly loading = signal(true);
-  private selectionGeneration = 0;
-  private loadGeneration = 0;
+  private selectionGeneration = new RequestGeneration();
+  private loadGeneration = new RequestGeneration();
 
   protected readonly name = signal('');
   protected readonly expiry = signal('');
@@ -180,7 +181,7 @@ export class Tokens {
   constructor() {
     this.reload();
     this.target.selectionChanges.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe(() => {
-      this.selectionGeneration++;
+      this.selectionGeneration.invalidate();
       this.tokens.set([]);
       this.issued.set(null);
       this.error.set('');
@@ -214,10 +215,10 @@ export class Tokens {
     }
     this.busy.set(true);
     this.error.set('');
-    const generation = this.selectionGeneration;
+    const generation = this.selectionGeneration.current();
     this.api.create(this.name().trim(), [...this.selected()], expiryToIso(this.expiry())).subscribe({
       next: token => {
-      if (generation !== this.selectionGeneration) return;
+        if (!this.selectionGeneration.isCurrent(generation)) return;
         this.issued.set(token);
         this.name.set('');
         this.expiry.set('');
@@ -226,7 +227,7 @@ export class Tokens {
         this.reload();
       },
       error: () => {
-        if (generation !== this.selectionGeneration) return;
+        if (!this.selectionGeneration.isCurrent(generation)) return;
         this.busy.set(false);
         this.error.set('The token could not be created. Check its name, permissions, expiry, and remote credential scopes.');
       }
@@ -235,10 +236,10 @@ export class Tokens {
 
   protected revoke(token: MachineToken): void {
     this.error.set('');
-    const generation = this.selectionGeneration;
+    const generation = this.selectionGeneration.current();
     this.api.revoke(token.id).subscribe({
-      next: () => { if (generation === this.selectionGeneration) this.reload(); },
-      error: () => { if (generation === this.selectionGeneration) this.error.set('The token could not be revoked.'); }
+      next: () => { if (this.selectionGeneration.isCurrent(generation)) this.reload(); },
+      error: () => { if (this.selectionGeneration.isCurrent(generation)) this.error.set('The token could not be revoked.'); }
     });
   }
 
@@ -250,16 +251,16 @@ export class Tokens {
   }
 
   private reload(): void {
-    const generation = ++this.loadGeneration;
+    const generation = this.loadGeneration.begin();
     this.loading.set(true);
     this.api.list().subscribe({
       next: tokens => {
-        if (generation !== this.loadGeneration) return;
+        if (!this.loadGeneration.isCurrent(generation)) return;
         this.tokens.set(tokens);
         this.loading.set(false);
       },
       error: () => {
-        if (generation !== this.loadGeneration) return;
+        if (!this.loadGeneration.isCurrent(generation)) return;
         this.loading.set(false);
         this.error.set('Token information could not be loaded. Check the selected instance and its federation permissions.');
       }

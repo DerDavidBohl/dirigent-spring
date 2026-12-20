@@ -4,8 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,6 +29,7 @@ import org.davidbohl.dirigent.deployments.updates.DockerRegistryAuthService;
 import org.davidbohl.dirigent.deployments.updates.RegistryAuthenticationException;
 import org.davidbohl.dirigent.sercrets.SecretService;
 import org.davidbohl.dirigent.utility.git.GitService;
+import org.davidbohl.dirigent.utility.process.ComposeCommand;
 import org.davidbohl.dirigent.utility.process.ProcessResult;
 import org.davidbohl.dirigent.utility.process.ProcessRunner;
 import org.slf4j.Logger;
@@ -246,7 +245,7 @@ public class DeploymentsService {
             applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deployment.name(),
                     DeploymentStateEntity.State.STARTING, "Starting Deployment '%s'".formatted(deployment.name())));
 
-            List<String> commandArgs = new java.util.ArrayList<>(Arrays.stream(composeCommand.split(" ")).toList());
+            List<String> commandArgs = ComposeCommand.split(composeCommand);
             commandArgs.add("up");
             commandArgs.add("-d");
             commandArgs.add("--remove-orphans");
@@ -342,7 +341,7 @@ public class DeploymentsService {
                     DeploymentStateEntity.State.STOPPING, "Stopping deployment '%s'".formatted(deploymentName)));
         }
 
-        List<String> commandArgs = new ArrayList<>(Arrays.stream(composeCommand.split(" ")).toList());
+        List<String> commandArgs = ComposeCommand.split(composeCommand);
         commandArgs.add("down");
 
         processRunner.executeCommand(commandArgs, new File(deploymentsDirName, deploymentName));
@@ -373,31 +372,15 @@ public class DeploymentsService {
         // ADR-003: Process deployment order groups in ascending order.
         TreeMap<Integer, List<Deployment>> sortedDeployments = new TreeMap<>(deploymentsByOrder);
 
-        // try (ExecutorService executorService =
-        // Executors.newVirtualThreadPerTaskExecutor()) {
         for (Integer orderGroupKey : sortedDeployments.keySet()) {
-
             logger.debug("Starting deployments with order {}", orderGroupKey);
 
-            List<Deployment> deploymentsOrderUnit = sortedDeployments.get(orderGroupKey);
-
-            // Disabled this temporary to test
-            // List<CompletableFuture<Void>> futures = new ArrayList<>();
-            for (Deployment deployment : deploymentsOrderUnit) {
+            for (Deployment deployment : sortedDeployments.get(orderGroupKey)) {
                 deploy(deployment, forceRecreate);
-                // futures.add(CompletableFuture.runAsync(() -> deploy(deployment,
-                // forceRecreate), executorService));
             }
-
-            // try {
-            // CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
-            // } catch (Throwable ex) {
-            // throw new RuntimeException(ex);
-            // }
 
             logger.debug("Deployments with order {} finished", orderGroupKey);
         }
-        // }
     }
 
     private DeploynentConfiguration tryGetConfiguration() {

@@ -90,7 +90,7 @@ const SORT_KEYS: readonly SortKey[] = ['name', 'state', 'source'];
             <td class="py-2 pr-4 font-medium">{{ item.name }}</td>
             <td class="py-2 pr-4"><app-state-badge [state]="item.state" /></td>
             <td class="py-2 pr-4"><ng-container *ngTemplateOutlet="source; context: {$implicit: item}" /></td>
-            <td class="max-w-md whitespace-pre-wrap break-words py-2 pr-4 text-slate-600 dark:text-slate-300">{{ item.message }}</td>
+            <td class="max-w-md whitespace-pre-wrap py-2 pr-4 text-slate-600 dark:text-slate-300">{{ item.message }}</td>
             <td class="py-2"><ng-container *ngTemplateOutlet="actions; context: {$implicit: item}" /></td>
           </tr>
         }
@@ -102,7 +102,7 @@ const SORT_KEYS: readonly SortKey[] = ['name', 'state', 'source'];
         <li class="rounded-lg bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-testid="card">
           <p class="flex items-center justify-between gap-2 font-medium">{{ item.name }} <app-state-badge [state]="item.state" /></p>
           <p class="mt-1 text-sm"><ng-container *ngTemplateOutlet="source; context: {$implicit: item}" /></p>
-          <p class="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600 dark:text-slate-300">{{ item.message }}</p>
+          <p class="mt-1 whitespace-pre-wrap py-2 text-sm text-slate-600 dark:text-slate-300 wrap-break-word">{{ item.message }}</p>
           <div class="mt-3"><ng-container *ngTemplateOutlet="actions; context: {$implicit: item}" /></div>
         </li>
       }

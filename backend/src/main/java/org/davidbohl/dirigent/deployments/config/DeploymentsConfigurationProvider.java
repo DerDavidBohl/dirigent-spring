@@ -15,17 +15,17 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 public class DeploymentsConfigurationProvider {
 
     private final GitService gitService;
+    private final ObjectMapper objectMapper;
 
     @Value("${dirigent.deployments.git.url:}")
     private String gitUrl;
 
     public DeploymentsConfigurationProvider(GitService gitService) {
         this.gitService = gitService;
+        this.objectMapper = new ObjectMapper(new YAMLFactory());
     }
 
     public DeploynentConfiguration getConfiguration() {
-        ObjectMapper objectMapper = new ObjectMapper(new YAMLFactory());
-
         try {
         if (gitUrl != null)
             gitService.updateRepo(gitUrl, "config", "HEAD");

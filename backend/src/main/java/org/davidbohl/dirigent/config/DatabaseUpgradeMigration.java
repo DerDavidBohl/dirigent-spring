@@ -90,7 +90,6 @@ public final class DatabaseUpgradeMigration {
                 connection.setAutoCommit(false);
 
                 migrateMachineTokens(connection);
-                ensureValueStatusColumn(connection);
                 migrateSecrets(connection, legacyEncryptionKey, migrateWithoutValues, newKey);
 
                 statement.execute("DROP TABLE IF EXISTS deployment_update");
@@ -237,28 +236,12 @@ public final class DatabaseUpgradeMigration {
         }
     }
 
-    private static void ensureValueStatusColumn(Connection connection) throws Exception {
-        boolean exists = false;
-        try (Statement statement = connection.createStatement();
-                ResultSet rows = statement.executeQuery("PRAGMA table_info(secret)")) {
-            while (rows.next()) {
-                if ("value_status".equals(rows.getString("name"))) {
-                    exists = true;
-                }
-            }
-        }
-        if (!exists) {
-            try (Statement statement = connection.createStatement()) {
-                statement.execute("ALTER TABLE secret ADD COLUMN value_status TEXT");
-            }
-        }
-    }
-
     private static void migrateSecrets(Connection connection, String legacyEncryptionKey,
             boolean migrateWithoutValues, byte[] newKey) throws Exception {
-        if (!tableExists(connection, "secret")) {
+        if (!DatabaseUpgradeSupport.tableExists(connection, "secret")) {
             return;
         }
+        DatabaseUpgradeSupport.ensureValueStatusColumn(connection);
         SecretCipher cipher = new SecretCipher(newKey);
 
         List<String> identifiers = new ArrayList<>();
@@ -323,16 +306,6 @@ public final class DatabaseUpgradeMigration {
                 update.setString(2, status);
                 update.setString(3, identifier);
                 update.executeUpdate();
-            }
-        }
-    }
-
-    private static boolean tableExists(Connection connection, String table) throws Exception {
-        try (var select = connection.prepareStatement(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")) {
-            select.setString(1, table);
-            try (ResultSet rows = select.executeQuery()) {
-                return rows.next();
             }
         }
     }

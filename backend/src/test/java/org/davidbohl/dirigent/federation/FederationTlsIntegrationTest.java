@@ -20,7 +20,6 @@ import javax.net.ssl.SSLContext;
 
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.davidbohl.dirigent.config.TlsBootstrapEnvironmentPostProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

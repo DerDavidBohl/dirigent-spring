@@ -1,8 +1,8 @@
 package org.davidbohl.dirigent.deployments.state;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.StreamSupport;
 
 import org.davidbohl.dirigent.deployments.management.event.DeploymentStateEvent;
 import org.davidbohl.dirigent.deployments.state.entity.DeploymentStateEntity;
@@ -45,15 +45,7 @@ public class DeploymentStatePersistingService {
     }
 
     public List<DeploymentStateEntity> getDeploymentStates() {
-        Iterable<DeploymentStateEntity> all = deploymentStateRepository.findAll();
-
-        List<DeploymentStateEntity> result = new ArrayList<>();
-
-        for (DeploymentStateEntity deploymentState : all) {
-            result.add(deploymentState);
-        }
-
-        return result;
+        return StreamSupport.stream(deploymentStateRepository.findAll().spliterator(), false).toList();
     }
 
 }

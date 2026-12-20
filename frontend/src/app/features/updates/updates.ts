@@ -6,6 +6,7 @@ import {DeploymentUpdate} from '../../core/api/models';
 import {FederationDirectory} from '../../core/federation/federation-directory';
 import {FederationTarget} from '../../core/federation/federation-target';
 import {polledResource} from '../../core/polled-resource';
+import {RequestGeneration} from '../../core/request-generation';
 import {StatusLine} from '../../ui/status-line';
 
 @Component({
@@ -87,11 +88,11 @@ export class Updates {
   protected readonly scanStatus = polledResource(() => this.api.checkStatus(), 500, this.target.selectionChanges);
   protected readonly error = signal('');
   protected readonly busy = signal('');
-  private selectionGeneration = 0;
+  private selectionGeneration = new RequestGeneration();
 
   constructor() {
     this.target.selectionChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.selectionGeneration++;
+      this.selectionGeneration.invalidate();
       this.error.set('');
       this.busy.set('');
     });
@@ -101,12 +102,12 @@ export class Updates {
     if (this.busy() !== '' || this.scanStatus.data()?.running) {
       return;
     }
-    const generation = this.selectionGeneration;
+    const generation = this.selectionGeneration.current();
     this.busy.set('check');
     this.error.set('');
     this.api.check().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: status => {
-        if (generation !== this.selectionGeneration) {
+        if (!this.selectionGeneration.isCurrent(generation)) {
           return;
         }
         if (!status.running) {
@@ -122,12 +123,12 @@ export class Updates {
           takeUntilDestroyed(this.destroyRef)
         ).subscribe({
           next: () => {
-            if (generation === this.selectionGeneration) {
+            if (this.selectionGeneration.isCurrent(generation)) {
               this.finishCheck();
             }
           },
           error: () => {
-            if (generation === this.selectionGeneration) {
+            if (this.selectionGeneration.isCurrent(generation)) {
               this.busy.set('');
               this.error.set('Could not confirm that the image update scan completed.');
               this.scanStatus.refresh();
@@ -136,7 +137,7 @@ export class Updates {
         });
       },
       error: () => {
-        if (generation !== this.selectionGeneration) {
+        if (!this.selectionGeneration.isCurrent(generation)) {
           return;
         }
         this.busy.set('');
@@ -167,19 +168,19 @@ export class Updates {
     if (this.busy()) {
       return;
     }
-    const generation = this.selectionGeneration;
+    const generation = this.selectionGeneration.current();
     this.busy.set(action);
     this.error.set('');
     request().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        if (generation !== this.selectionGeneration) {
+        if (!this.selectionGeneration.isCurrent(generation)) {
           return;
         }
         this.busy.set('');
         this.updates.refresh();
       },
       error: () => {
-        if (generation !== this.selectionGeneration) {
+        if (!this.selectionGeneration.isCurrent(generation)) {
           return;
         }
         this.busy.set('');

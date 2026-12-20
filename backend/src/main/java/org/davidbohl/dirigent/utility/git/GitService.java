@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 
 import org.davidbohl.dirigent.utility.process.ProcessResult;
 import org.davidbohl.dirigent.utility.process.ProcessRunner;
@@ -85,8 +84,9 @@ public class GitService {
 
     private String enrichUriWithAuthTokenIfConfigured(String repoUri) {
         UriComponentsBuilder uriComponentsBuilder = UriComponentsBuilder.fromUriString(repoUri);
+        String userInfo = uriComponentsBuilder.build().getUserInfo();
 
-        if (!authToken.isBlank() && (uriComponentsBuilder.build().getUserInfo() == null || Objects.requireNonNull(uriComponentsBuilder.build().getUserInfo()).isEmpty())) {
+        if (!authToken.isBlank() && (userInfo == null || userInfo.isEmpty())) {
             uriComponentsBuilder = uriComponentsBuilder.userInfo(authToken);
         }
 
@@ -109,7 +109,9 @@ public class GitService {
                 ensureFileOrDirectoryIsDeletedRecursive(file);
             }
         }
-        directoryOrFileToBeDeleted.delete(); // TODO: handle failure
+        if (directoryOrFileToBeDeleted.exists() && !directoryOrFileToBeDeleted.delete()) {
+            throw new IllegalStateException("Could not delete " + directoryOrFileToBeDeleted);
+        }
     }
 }
 

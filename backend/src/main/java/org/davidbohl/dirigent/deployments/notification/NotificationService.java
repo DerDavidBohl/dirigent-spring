@@ -8,11 +8,13 @@ import org.springframework.context.event.EventListener;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 @Service
 @Slf4j
 public class NotificationService {
+
+    private final RestClient restClient = RestClient.create();
 
     @Value("${dirigent.gotify.baseUrl:}")
     private String gotifyBaseUrl;
@@ -46,8 +48,11 @@ public class NotificationService {
     private void sendGotifyMessage(String title, String message) {
         try {
             if (gotifyToken != null && gotifyBaseUrl != null && !gotifyToken.isBlank() && !gotifyBaseUrl.isBlank()) {
-                RestTemplate restTemplate = new RestTemplate();
-                restTemplate.postForObject("%s/message?token=%s".formatted(gotifyBaseUrl, gotifyToken), new GotifyMessage(withInstanceName(title), message, 5), Object.class);
+                restClient.post()
+                        .uri("%s/message?token=%s".formatted(gotifyBaseUrl, gotifyToken))
+                        .body(new GotifyMessage(withInstanceName(title), message, 5))
+                        .retrieve()
+                        .toBodilessEntity();
             }
         } catch(Throwable e) {
             log.warn("Failed to send Message to gotify", e);

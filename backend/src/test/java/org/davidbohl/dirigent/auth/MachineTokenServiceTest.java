@@ -14,10 +14,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.stream.Stream;
 
 import org.davidbohl.dirigent.auth.dto.MachineTokenCreateRequest;
 import org.davidbohl.dirigent.auth.entity.MachineTokenEntity;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -80,38 +84,23 @@ class MachineTokenServiceTest {
                 new MachineTokenCreateRequest("No expiry", Set.of("deployments:read"), null), "operator"));
     }
 
-    @Test
-    void allowsDedicatedWebhookTriggerPermission() {
+    @ParameterizedTest
+    @MethodSource("allowedPermissionCases")
+    void allowsDedicatedOrExplicitPermissions(String name, Set<String> permissions) {
         when(repository.save(any(MachineTokenEntity.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        var created = service.create(new MachineTokenCreateRequest(
-                "Gitea webhook", Set.of("webhooks:trigger"), futureExpiry()), "operator");
+        var created = service.create(new MachineTokenCreateRequest(name, permissions, futureExpiry()), "operator");
 
-        assertEquals(Set.of("webhooks:trigger"), created.permissions());
+        assertEquals(permissions, created.permissions());
     }
 
-        @Test
-        void allowsExplicitImageUpdatePermissions() {
-                when(repository.save(any(MachineTokenEntity.class)))
-                                .thenAnswer(invocation -> invocation.getArgument(0));
-
-                var created = service.create(new MachineTokenCreateRequest(
-                                "Image updates", Set.of("updates:read", "updates:write"), futureExpiry()), "operator");
-
-                assertEquals(Set.of("updates:read", "updates:write"), created.permissions());
-        }
-
-        @Test
-        void allowsSystemWritePermissionForExplicitlyProtectedOperations() {
-                when(repository.save(any(MachineTokenEntity.class)))
-                                .thenAnswer(invocation -> invocation.getArgument(0));
-
-                var created = service.create(new MachineTokenCreateRequest(
-                                "Upgrade verification", Set.of("system:write"), futureExpiry()), "operator");
-
-                assertEquals(Set.of("system:write"), created.permissions());
-        }
+    private static Stream<Arguments> allowedPermissionCases() {
+        return Stream.of(
+                Arguments.of("Gitea webhook", Set.of("webhooks:trigger")),
+                Arguments.of("Image updates", Set.of("updates:read", "updates:write")),
+                Arguments.of("Upgrade verification", Set.of("system:write")));
+    }
 
     @Test
     void rejectsExpiredTokensAndExpiryBeyondOneYear() throws Exception {

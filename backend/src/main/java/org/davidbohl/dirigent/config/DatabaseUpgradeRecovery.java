@@ -54,7 +54,7 @@ public final class DatabaseUpgradeRecovery {
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deployment_update'")) {
                     needsUpgradeCleanup = table.next();
                 }
-                if (tableExists(connection, "machine_token")) {
+                if (DatabaseUpgradeSupport.tableExists(connection, "machine_token")) {
                     try (ResultSet rows = statement.executeQuery(
                             "SELECT 1 FROM machine_token WHERE permissions LIKE '%updates:read%' OR permissions LIKE '%updates:write%' LIMIT 1")) {
                         needsUpgradeCleanup |= rows.next();
@@ -79,7 +79,7 @@ public final class DatabaseUpgradeRecovery {
         try (Connection connection = open(database); Statement statement = connection.createStatement()) {
             connection.setAutoCommit(false);
 
-            if (needsUpgradeCleanup && tableExists(connection, "machine_token")) {
+            if (needsUpgradeCleanup && DatabaseUpgradeSupport.tableExists(connection, "machine_token")) {
                 List<Integer> ids = new ArrayList<>();
                 try (ResultSet rows = statement.executeQuery("SELECT id FROM machine_token")) {
                     while (rows.next()) {
@@ -112,60 +112,62 @@ public final class DatabaseUpgradeRecovery {
                 }
             }
 
-            ensureValueStatusColumn(connection);
+            if (DatabaseUpgradeSupport.tableExists(connection, "secret")) {
+                DatabaseUpgradeSupport.ensureValueStatusColumn(connection);
 
-            List<String> identifiers = new ArrayList<>();
-            try (ResultSet rows = statement.executeQuery("SELECT key FROM secret")) {
-                while (rows.next()) identifiers.add(rows.getString(1));
-            }
-
-            for (String identifier : identifiers) {
-                String ciphertext;
-                try (var select = connection.prepareStatement("SELECT encrypted_value FROM secret WHERE key=?")) {
-                    select.setString(1, identifier);
-                    try (ResultSet rows = select.executeQuery()) {
-                        if (!rows.next()) continue;
-                        ciphertext = rows.getString(1);
-                    }
+                List<String> identifiers = new ArrayList<>();
+                try (ResultSet rows = statement.executeQuery("SELECT key FROM secret")) {
+                    while (rows.next()) identifiers.add(rows.getString(1));
                 }
 
-                String migrated;
-                String status;
-                if (ciphertext == null) {
-                    migrated = null;
-                    status = "MISSING";
-                } else if (ciphertext.startsWith("v1:")) {
-                    newCipher.decrypt(identifier, ciphertext);
-                    migrated = ciphertext;
-                    status = "STORED";
-                } else if (migrateWithoutValues) {
-                    migrated = null;
-                    status = "MISSING";
-                } else {
-                    if (legacyKey == null || legacyKey.isBlank()) {
-                        throw new IllegalStateException("The 3.x secret encryption key is missing. Set DIRIGENT_SECRETS_MIGRATION_LEGACY_KEY or DIRIGENT_SECRETS_ENCRYPTION_KEY, or enable DIRIGENT_SECRETS_MIGRATION_WITHOUT_VALUES.");
+                for (String identifier : identifiers) {
+                    String ciphertext;
+                    try (var select = connection.prepareStatement("SELECT encrypted_value FROM secret WHERE key=?")) {
+                        select.setString(1, identifier);
+                        try (ResultSet rows = select.executeQuery()) {
+                            if (!rows.next()) continue;
+                            ciphertext = rows.getString(1);
+                        }
                     }
-                    if (legacyKey.length() != 16) {
-                        throw new IllegalStateException("The 3.x secret encryption key must contain exactly 16 characters");
-                    }
-                    try {
-                        Cipher legacy = Cipher.getInstance("AES");
-                        legacy.init(Cipher.DECRYPT_MODE,
-                                new SecretKeySpec(legacyKey.getBytes(StandardCharsets.UTF_8), "AES"));
-                        byte[] plaintext = legacy.doFinal(Base64.getDecoder().decode(ciphertext));
-                        migrated = newCipher.encrypt(identifier, new String(plaintext, StandardCharsets.UTF_8));
+
+                    String migrated;
+                    String status;
+                    if (ciphertext == null) {
+                        migrated = null;
+                        status = "MISSING";
+                    } else if (ciphertext.startsWith("v1:")) {
+                        newCipher.decrypt(identifier, ciphertext);
+                        migrated = ciphertext;
                         status = "STORED";
-                    } catch (Exception failure) {
-                        throw new IllegalStateException("Could not decrypt a 3.x secret. Restore the matching 3.x database key and retry.", failure);
+                    } else if (migrateWithoutValues) {
+                        migrated = null;
+                        status = "MISSING";
+                    } else {
+                        if (legacyKey == null || legacyKey.isBlank()) {
+                            throw new IllegalStateException("The 3.x secret encryption key is missing. Set DIRIGENT_SECRETS_MIGRATION_LEGACY_KEY or DIRIGENT_SECRETS_ENCRYPTION_KEY, or enable DIRIGENT_SECRETS_MIGRATION_WITHOUT_VALUES.");
+                        }
+                        if (legacyKey.length() != 16) {
+                            throw new IllegalStateException("The 3.x secret encryption key must contain exactly 16 characters");
+                        }
+                        try {
+                            Cipher legacy = Cipher.getInstance("AES");
+                            legacy.init(Cipher.DECRYPT_MODE,
+                                    new SecretKeySpec(legacyKey.getBytes(StandardCharsets.UTF_8), "AES"));
+                            byte[] plaintext = legacy.doFinal(Base64.getDecoder().decode(ciphertext));
+                            migrated = newCipher.encrypt(identifier, new String(plaintext, StandardCharsets.UTF_8));
+                            status = "STORED";
+                        } catch (Exception failure) {
+                            throw new IllegalStateException("Could not decrypt a 3.x secret. Restore the matching 3.x database key and retry.", failure);
+                        }
                     }
-                }
 
-                try (var update = connection.prepareStatement(
-                        "UPDATE secret SET encrypted_value=?, value_status=? WHERE key=?")) {
-                    update.setString(1, migrated);
-                    update.setString(2, status);
-                    update.setString(3, identifier);
-                    update.executeUpdate();
+                    try (var update = connection.prepareStatement(
+                            "UPDATE secret SET encrypted_value=?, value_status=? WHERE key=?")) {
+                        update.setString(1, migrated);
+                        update.setString(2, status);
+                        update.setString(3, identifier);
+                        update.executeUpdate();
+                    }
                 }
             }
 
@@ -176,31 +178,6 @@ public final class DatabaseUpgradeRecovery {
         } catch (Exception | Error failure) {
             Files.copy(backup, database, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
             throw failure;
-        }
-    }
-
-    private static void ensureValueStatusColumn(Connection connection) throws Exception {
-        boolean exists = false;
-        try (Statement statement = connection.createStatement();
-                ResultSet rows = statement.executeQuery("PRAGMA table_info(secret)")) {
-            while (rows.next()) {
-                if ("value_status".equals(rows.getString("name"))) exists = true;
-            }
-        }
-        if (!exists) {
-            try (Statement statement = connection.createStatement()) {
-                statement.execute("ALTER TABLE secret ADD COLUMN value_status TEXT");
-            }
-        }
-    }
-
-    private static boolean tableExists(Connection connection, String table) throws Exception {
-        try (var select = connection.prepareStatement(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")) {
-            select.setString(1, table);
-            try (ResultSet rows = select.executeQuery()) {
-                return rows.next();
-            }
         }
     }
 

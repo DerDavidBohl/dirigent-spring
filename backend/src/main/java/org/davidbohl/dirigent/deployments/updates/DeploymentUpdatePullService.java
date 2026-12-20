@@ -1,7 +1,5 @@
 package org.davidbohl.dirigent.deployments.updates;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -12,6 +10,7 @@ import org.davidbohl.dirigent.deployments.updates.entity.DeploymentUpdateEntity;
 import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdatePullRequestedEvent;
 import org.springframework.context.event.EventListener;
 import org.davidbohl.dirigent.utility.process.ProcessResult;
+import org.davidbohl.dirigent.utility.process.ComposeCommand;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -65,7 +64,7 @@ public class DeploymentUpdatePullService {
             if (remainingMs <= 0) {
                 throw new ImagePullTimeoutException();
             }
-            List<String> command = new ArrayList<>(Arrays.asList(composeCommand.trim().split("\\s+")));
+            List<String> command = ComposeCommand.split(composeCommand);
             command.addAll(List.of("pull", update.getService()));
             ProcessResult result = deploymentsService.runCommandForDeployment(update.getDeploymentName(), command, remainingMs);
             if (result.timedOut()) {

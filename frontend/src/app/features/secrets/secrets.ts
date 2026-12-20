@@ -6,6 +6,7 @@ import {Secret} from '../../core/api/models';
 import {SecretsApi} from '../../core/api/secrets-api';
 import {FederationTarget} from '../../core/federation/federation-target';
 import {SecretEditor, SecretEditorResult} from './secret-editor';
+import {RequestGeneration} from '../../core/request-generation';
 
 // UX-003: list responses never contain stored values.
 @Component({
@@ -54,12 +55,12 @@ export class Secrets {
   protected readonly secrets = signal<Secret[]>([]);
   protected readonly loading = signal(true);
   protected readonly error = signal('');
-  private loadGeneration = 0;
+  private loadGeneration = new RequestGeneration();
 
   constructor() {
     this.reload();
     this.target.selectionChanges.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe(() => {
-      this.loadGeneration++;
+      this.loadGeneration.invalidate();
       this.secrets.set([]);
       this.loading.set(true);
       this.error.set('');
@@ -99,17 +100,17 @@ export class Secrets {
   }
 
   private reload(): void {
-    const generation = this.loadGeneration;
+    const generation = this.loadGeneration.begin();
     this.secretsApi.list().subscribe({
       next: secrets => {
-        if (generation !== this.loadGeneration) {
+        if (!this.loadGeneration.isCurrent(generation)) {
           return;
         }
         this.secrets.set(secrets);
         this.loading.set(false);
       },
       error: () => {
-        if (generation !== this.loadGeneration) {
+        if (!this.loadGeneration.isCurrent(generation)) {
           return;
         }
         this.loading.set(false);
