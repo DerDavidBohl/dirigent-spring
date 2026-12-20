@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.config;
+package org.davidbohl.dirigent.database.upgrade;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

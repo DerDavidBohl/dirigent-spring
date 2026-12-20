@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.config;
+package org.davidbohl.dirigent.database.upgrade;
 
 import java.sql.Connection;
 import java.sql.ResultSet;

@@ -1,1 +1,1 @@
-org.springframework.boot.EnvironmentPostProcessor=org.davidbohl.dirigent.config.DatabaseUpgradeRecoveryPostProcessor,org.davidbohl.dirigent.config.TlsBootstrapEnvironmentPostProcessor
+org.springframework.boot.EnvironmentPostProcessor=org.davidbohl.dirigent.database.upgrade.DatabaseUpgradeRecoveryPostProcessor,org.davidbohl.dirigent.config.TlsBootstrapEnvironmentPostProcessor

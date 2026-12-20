@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.config;
+package org.davidbohl.dirigent.database.upgrade;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

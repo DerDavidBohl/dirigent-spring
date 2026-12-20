@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
-import org.davidbohl.dirigent.config.DatabaseUpgradeMigration;
+import org.davidbohl.dirigent.database.upgrade.DatabaseUpgradeMigration;
 import org.davidbohl.dirigent.system.UpgradeStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.annotation.Secured;
