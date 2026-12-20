@@ -32,6 +32,28 @@ class DatabaseUpgradeMigrationTest {
     Path directory;
 
     @Test
+    void preservesModernPermissionsAndUpdatesOnRestartWithoutCompletionMarker() throws Exception {
+        Path database = directory.resolve("fresh.db");
+        Path keyFile = directory.resolve("fresh.key");
+        DatabaseUpgradeMigration.migrate(database, keyFile, false, null, false);
+
+        try (Connection connection = open(database); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE secret (key TEXT PRIMARY KEY, encrypted_value TEXT, value_status TEXT)");
+            statement.execute("CREATE TABLE machine_token (id INTEGER PRIMARY KEY, permissions TEXT NOT NULL)");
+            statement.execute("INSERT INTO machine_token VALUES (1, 'deployments:read updates:read updates:write')");
+            statement.execute("CREATE TABLE deployment_update (id INTEGER PRIMARY KEY)");
+            statement.execute("INSERT INTO deployment_update VALUES (1)");
+        }
+
+        DatabaseUpgradeMigration.migrate(database, keyFile, false, null, false);
+        DatabaseUpgradeMigration.migrate(database, keyFile, false, null, false);
+
+        assertEquals("deployments:read updates:read updates:write", tokenPermissions(database, 1));
+        assertEquals(1, countRows(database, "deployment_update"));
+        assertFalse(Files.exists(DatabaseUpgradeMigration.backupPath(database)));
+    }
+
+    @Test
     void backsUpBeforeMigratingSecretsTokensAndUpdateRows() throws Exception {
         Path database = createLegacyDatabase();
         Path keyFile = directory.resolve("secrets.key");

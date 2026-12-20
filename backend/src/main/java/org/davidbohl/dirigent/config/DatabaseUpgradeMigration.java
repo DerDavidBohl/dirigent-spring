@@ -173,11 +173,26 @@ public final class DatabaseUpgradeMigration {
     }
 
     private static boolean needsMigration(Connection connection) throws Exception {
+        if (hasCurrentSecretSchema(connection)) {
+            return false;
+        }
         try (Statement statement = connection.createStatement();
                 ResultSet result = statement.executeQuery(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='machine_token'")) {
             return result.next();
         }
+    }
+
+    static boolean hasCurrentSecretSchema(Connection connection) throws Exception {
+        try (Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery("PRAGMA table_info(secret)")) {
+            while (rows.next()) {
+                if ("value_status".equals(rows.getString("name"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean needsMigration(Path database) throws Exception {

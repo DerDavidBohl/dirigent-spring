@@ -78,6 +78,52 @@ class DatabaseUpgradeRecoveryTest {
         assertEquals("updates:read updates:write", tokenPermissions(database));
     }
 
+    @Test
+    void preservesModernImageUpdateDataAndPermissionsWithoutCompletionMarker() throws Exception {
+        Path database = directory.resolve("modern.db");
+        try (Connection connection = open(database); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE secret (key TEXT PRIMARY KEY, encrypted_value TEXT, value_status TEXT)");
+            statement.execute("CREATE TABLE machine_token (id INTEGER PRIMARY KEY, permissions TEXT NOT NULL)");
+            statement.execute("INSERT INTO machine_token VALUES (1, 'updates:read updates:write')");
+            statement.execute("CREATE TABLE deployment_update (id INTEGER PRIMARY KEY)");
+            statement.execute("INSERT INTO deployment_update VALUES (1)");
+        }
+
+        DatabaseUpgradeRecovery.recover(database, directory.resolve("modern.key"), null, false);
+
+        assertTrue(tableExists(database, "deployment_update"));
+        assertEquals("updates:read updates:write", tokenPermissions(database));
+    }
+
+    @Test
+    void repairsLegacySecretsWithoutRemovingModernUpdateData() throws Exception {
+        Path database = directory.resolve("modern-with-legacy-secret.db");
+        Cipher legacy = Cipher.getInstance("AES");
+        legacy.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(OLD_KEY.getBytes(StandardCharsets.UTF_8), "AES"));
+        String ciphertext = Base64.getEncoder().encodeToString(
+                legacy.doFinal("password".getBytes(StandardCharsets.UTF_8)));
+        try (Connection connection = open(database); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE secret (key TEXT PRIMARY KEY, encrypted_value TEXT, value_status TEXT)");
+            statement.execute("INSERT INTO secret VALUES ('password', '" + ciphertext + "', NULL)");
+            statement.execute("CREATE TABLE machine_token (id INTEGER PRIMARY KEY, permissions TEXT NOT NULL)");
+            statement.execute("INSERT INTO machine_token VALUES (1, 'updates:read updates:write')");
+            statement.execute("CREATE TABLE deployment_update (id INTEGER PRIMARY KEY)");
+            statement.execute("INSERT INTO deployment_update VALUES (1)");
+        }
+        Path keyFile = directory.resolve("modern.key");
+
+        DatabaseUpgradeRecovery.recover(database, keyFile, OLD_KEY, false);
+
+        assertTrue(tableExists(database, "deployment_update"));
+        assertEquals("updates:read updates:write", tokenPermissions(database));
+        try (Connection connection = open(database); Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery("SELECT encrypted_value FROM secret WHERE key='password'")) {
+            assertTrue(rows.next());
+            assertEquals("password", new SecretCipher(SecretStorageKeyFile.read(keyFile))
+                    .decrypt("password", rows.getString(1)));
+        }
+    }
+
     private Connection open(Path database) throws Exception {
         return DriverManager.getConnection("jdbc:sqlite:" + database);
     }

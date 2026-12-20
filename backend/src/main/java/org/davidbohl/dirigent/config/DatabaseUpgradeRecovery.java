@@ -49,18 +49,17 @@ public final class DatabaseUpgradeRecovery {
                 }
             }
 
-            try (ResultSet table = statement.executeQuery(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deployment_update'")) {
-                needsUpgradeCleanup = table.next();
-            }
-            if (!migrationCompleted && tableExists(connection, "machine_token")) {
-                try (ResultSet rows = statement.executeQuery(
-                        "SELECT 1 FROM machine_token WHERE permissions LIKE '%updates:read%' OR permissions LIKE '%updates:write%' LIMIT 1")) {
-                    needsUpgradeCleanup |= rows.next();
+            if (!migrationCompleted && !DatabaseUpgradeMigration.hasCurrentSecretSchema(connection)) {
+                try (ResultSet table = statement.executeQuery(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deployment_update'")) {
+                    needsUpgradeCleanup = table.next();
                 }
-            }
-            if (migrationCompleted) {
-                needsUpgradeCleanup = false;
+                if (tableExists(connection, "machine_token")) {
+                    try (ResultSet rows = statement.executeQuery(
+                            "SELECT 1 FROM machine_token WHERE permissions LIKE '%updates:read%' OR permissions LIKE '%updates:write%' LIMIT 1")) {
+                        needsUpgradeCleanup |= rows.next();
+                    }
+                }
             }
         }
         if (!hasLegacy && !needsUpgradeCleanup) {

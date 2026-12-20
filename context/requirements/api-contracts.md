@@ -86,7 +86,7 @@ Operators can disable local password login through environment configuration; it
 
 **ID: REQ-015**
 
-An administrator can issue, list, and revoke machine API tokens. A machine token with `system:read` may list token metadata and permissions, including last-use data, but never token values. A machine token with `system:write` may create and revoke tokens. A token is displayed only once when created, must expire within 366 days, and is granted explicitly selected supported permissions. Tokens authenticate API clients without creating browser sessions.
+An administrator can issue, list, and revoke machine API tokens. A machine token with `system:read` may list token metadata and permissions, including last-use data, but never token values. A machine token with `system:write` may create and revoke tokens. A token is displayed only once when created, must expire within 366 days, and is granted explicitly selected supported permissions. Granted permissions persist across service restarts, including on fresh installations and when a migration completion marker is missing. Tokens authenticate API clients without creating browser sessions.
 
 **Rationale:** Automation needs non-interactive access without sharing a human password or an administrator browser session.
 
@@ -94,7 +94,7 @@ An administrator can issue, list, and revoke machine API tokens. A machine token
 
 **Dependencies:** REQ-006, SEC-008, ADR-007, UX-006
 
-**Verification expectation:** Tests verify one-time token disclosure, stored-token non-disclosure, metadata-only listing under `system:read`, creation and revocation under `system:write`, machine-token creation limited to scopes already held, administrator creation with any supported scope, permission enforcement including update scopes and an empty permission set, bounded expiry, expiration, revocation, and last-use recording.
+**Verification expectation:** Tests verify one-time token disclosure, stored-token non-disclosure, metadata-only listing under `system:read`, creation and revocation under `system:write`, machine-token creation limited to scopes already held, administrator creation with any supported scope, permission enforcement including update scopes and an empty permission set, permission preservation across restarts, bounded expiry, expiration, revocation, and last-use recording.
 
 ### Server-side account provisioning command
 
