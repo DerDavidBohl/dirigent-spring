@@ -1,5 +1,7 @@
 package org.davidbohl.dirigent.deployments.state.entity;
 
+import org.davidbohl.dirigent.deployments.state.DeploymentStatus;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -21,14 +23,11 @@ public class DeploymentStateEntity {
     private String name;
 
     @Enumerated(EnumType.STRING)
-    private State state;
+    private DeploymentStatus state;
 
     // length is required, because messages can be longer than 255 chars.
     @Column(length = 65535)
     private String message;
 
-    public enum State {
-        RUNNING, STOPPED, FAILED, UPDATED, UNKNOWN, REMOVED, STARTING, STOPPING
-    }
 }
 

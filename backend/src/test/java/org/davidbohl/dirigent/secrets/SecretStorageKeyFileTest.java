@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.sercrets;
+package org.davidbohl.dirigent.secrets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

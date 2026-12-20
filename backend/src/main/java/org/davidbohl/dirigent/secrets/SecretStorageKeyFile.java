@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.sercrets;
+package org.davidbohl.dirigent.secrets;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

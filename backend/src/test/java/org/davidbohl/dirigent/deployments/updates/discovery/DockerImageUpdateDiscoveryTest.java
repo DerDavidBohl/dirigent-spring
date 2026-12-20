@@ -12,7 +12,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.davidbohl.dirigent.deployments.config.model.Deployment;
-import org.davidbohl.dirigent.deployments.updates.registry.ContainerRegistryClient;
+import org.davidbohl.dirigent.deployments.registry.ContainerRegistryClient;
 import org.davidbohl.dirigent.deployments.updates.discovery.model.DockerImageContainer;
 import org.davidbohl.dirigent.deployments.updates.discovery.model.DockerImageReference;
 import org.junit.jupiter.api.Test;

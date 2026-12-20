@@ -15,8 +15,8 @@ import java.util.List;
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
 
-import org.davidbohl.dirigent.sercrets.SecretCipher;
-import org.davidbohl.dirigent.sercrets.SecretStorageKeyFile;
+import org.davidbohl.dirigent.secrets.SecretCipher;
+import org.davidbohl.dirigent.secrets.SecretStorageKeyFile;
 
 /** Startup recovery for legacy 3.x secret ciphertext left by an earlier 4.0 migration attempt. */
 public final class DatabaseUpgradeRecovery {

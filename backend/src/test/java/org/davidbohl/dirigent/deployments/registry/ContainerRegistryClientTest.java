@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.deployments.updates.registry;
+package org.davidbohl.dirigent.deployments.registry;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

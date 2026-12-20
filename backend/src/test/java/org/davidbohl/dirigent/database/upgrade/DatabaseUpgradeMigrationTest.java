@@ -19,8 +19,8 @@ import java.util.Base64;
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
 
-import org.davidbohl.dirigent.sercrets.SecretCipher;
-import org.davidbohl.dirigent.sercrets.SecretStorageKeyFile;
+import org.davidbohl.dirigent.secrets.SecretCipher;
+import org.davidbohl.dirigent.secrets.SecretStorageKeyFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

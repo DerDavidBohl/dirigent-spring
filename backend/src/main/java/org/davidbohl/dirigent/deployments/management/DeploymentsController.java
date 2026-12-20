@@ -1,17 +1,12 @@
 package org.davidbohl.dirigent.deployments.management;
 
 import java.util.List;
-import java.util.Optional;
 
-import org.davidbohl.dirigent.deployments.config.CachedDeploymentsConfigurationProvider;
-import org.davidbohl.dirigent.deployments.config.model.DeploynentConfiguration;
 import org.davidbohl.dirigent.deployments.management.event.AllDeploymentsStartRequestedEvent;
 import org.davidbohl.dirigent.deployments.management.event.NamedDeploymentStartRequestedEvent;
 import org.davidbohl.dirigent.deployments.management.event.NamedDeploymentStopRequestedEvent;
 import org.davidbohl.dirigent.deployments.management.exception.DeploymentNameNotFoundException;
 import org.davidbohl.dirigent.deployments.management.model.DeploymentDto;
-import org.davidbohl.dirigent.deployments.state.DeploymentStatePersistingService;
-import org.davidbohl.dirigent.deployments.state.entity.DeploymentStateEntity;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -29,15 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class DeploymentsController {
 
     private final ApplicationEventPublisher applicationEventPublisher;
-    private final CachedDeploymentsConfigurationProvider deploymentsConfigurationProvider;
-    private final DeploymentStatePersistingService deploymentStatePersistingService;
+    private final DeploymentOverviewQuery deploymentOverviewQuery;
 
     public DeploymentsController(ApplicationEventPublisher applicationEventPublisher,
-                                 CachedDeploymentsConfigurationProvider deploymentsConfigurationProvider,
-                                 DeploymentStatePersistingService deploymentStateRepository) {
+                                 DeploymentOverviewQuery deploymentOverviewQuery) {
         this.applicationEventPublisher = applicationEventPublisher;
-        this.deploymentsConfigurationProvider = deploymentsConfigurationProvider;
-        this.deploymentStatePersistingService = deploymentStateRepository;
+        this.deploymentOverviewQuery = deploymentOverviewQuery;
     }
 
     @PostMapping("/{name}/start")
@@ -61,27 +53,10 @@ public class DeploymentsController {
     @GetMapping()
     @Secured({"ROLE_ADMIN", "SCOPE_deployments:read"})
     public List<DeploymentDto> getDeployments() {
-        DeploynentConfiguration configuration = this.deploymentsConfigurationProvider.getCachedConfiguration();
-        List<DeploymentStateEntity> deploymentStates = this.deploymentStatePersistingService.getDeploymentStates();
-
-        return configuration.deployments().stream()
-                .map(deployment -> {
-
-                    Optional<DeploymentStateEntity> state = deploymentStates.stream()
-                            .filter(ds -> ds.getName().equals(deployment.name()))
-                            .findFirst();
-
-                    return new DeploymentDto(
-                            deployment.name(),
-                            deployment.source(),
-                            deployment.order(),
-                            state.isPresent() ? state.get().getState() : DeploymentStateEntity.State.UNKNOWN,
-                            state.isPresent() ? state.get().getMessage() : ""
-                    );
-                })
+        return deploymentOverviewQuery.getDeployments().stream()
+            .map(deployment -> new DeploymentDto(deployment.name(), deployment.source(), deployment.order(),
+                deployment.state(), deployment.message()))
                 .toList();
-
-
     }
 
     @ExceptionHandler(DeploymentNameNotFoundException.class)

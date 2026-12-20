@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.sercrets.entity;
+package org.davidbohl.dirigent.secrets.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;

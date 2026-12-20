@@ -1,8 +1,8 @@
-package org.davidbohl.dirigent.sercrets;
+package org.davidbohl.dirigent.secrets;
 
 import java.util.List;
 
-import org.davidbohl.dirigent.sercrets.model.SecretDto;
+import org.davidbohl.dirigent.secrets.model.SecretDto;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

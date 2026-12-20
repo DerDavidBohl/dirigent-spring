@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.deployments.updates.registry;
+package org.davidbohl.dirigent.deployments.registry;
 
 import java.net.URI;
 import java.util.ArrayList;

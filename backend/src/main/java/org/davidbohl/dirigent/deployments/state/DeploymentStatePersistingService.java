@@ -44,8 +44,10 @@ public class DeploymentStatePersistingService {
 
     }
 
-    public List<DeploymentStateEntity> getDeploymentStates() {
-        return StreamSupport.stream(deploymentStateRepository.findAll().spliterator(), false).toList();
+    public List<DeploymentState> getDeploymentStates() {
+        return StreamSupport.stream(deploymentStateRepository.findAll().spliterator(), false)
+                .map(state -> new DeploymentState(state.getName(), state.getState(), state.getMessage()))
+                .toList();
     }
 
 }

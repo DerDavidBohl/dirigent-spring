@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.deployments.updates.registry;
+package org.davidbohl.dirigent.deployments.registry;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;

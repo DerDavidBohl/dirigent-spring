@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.sercrets.model;
+package org.davidbohl.dirigent.secrets.model;
 
 import java.util.List;
 

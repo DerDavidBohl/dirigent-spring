@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.sercrets;
+package org.davidbohl.dirigent.secrets;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;

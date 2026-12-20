@@ -1,4 +1,4 @@
-package org.davidbohl.dirigent.deployments.updates.registry;
+package org.davidbohl.dirigent.deployments.registry;
 
 public class RegistryAuthenticationException extends RuntimeException {
 

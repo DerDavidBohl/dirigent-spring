@@ -1,20 +1,16 @@
 package org.davidbohl.dirigent.federation;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
-import org.davidbohl.dirigent.deployments.config.CachedDeploymentsConfigurationProvider;
+import org.davidbohl.dirigent.deployments.management.DeploymentOverviewQuery;
 import org.davidbohl.dirigent.deployments.management.model.DeploymentDto;
-import org.davidbohl.dirigent.deployments.state.DeploymentStatePersistingService;
-import org.davidbohl.dirigent.deployments.state.entity.DeploymentStateEntity;
 import org.davidbohl.dirigent.system.SystemInformation;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,20 +25,17 @@ public class FederationService {
 
     private final FederationProperties properties;
     private final FederationRemoteClient remoteClient;
-    private final CachedDeploymentsConfigurationProvider configurationProvider;
-    private final DeploymentStatePersistingService stateService;
+    private final DeploymentOverviewQuery deploymentOverviewQuery;
     private final String localInstanceName;
         private final String localVersion;
 
     public FederationService(FederationProperties properties, FederationRemoteClient remoteClient,
-            CachedDeploymentsConfigurationProvider configurationProvider,
-            DeploymentStatePersistingService stateService,
+            DeploymentOverviewQuery deploymentOverviewQuery,
             ObjectProvider<BuildProperties> buildProperties,
             @Value("${dirigent.instanceName:Unknown Instance}") String localInstanceName) {
         this.properties = properties;
         this.remoteClient = remoteClient;
-        this.configurationProvider = configurationProvider;
-        this.stateService = stateService;
+        this.deploymentOverviewQuery = deploymentOverviewQuery;
         this.localInstanceName = localInstanceName;
         BuildProperties build = buildProperties.getIfAvailable();
         this.localVersion = build == null ? "" : build.getVersion();
@@ -91,15 +84,9 @@ public class FederationService {
     }
 
     private FederatedInstance getLocalInstance() {
-        Map<String, DeploymentStateEntity> states = new HashMap<>();
-        stateService.getDeploymentStates().forEach(state -> states.put(state.getName(), state));
-        List<FederatedDeployment> deployments = configurationProvider.getCachedConfiguration().deployments().stream()
-                .map(deployment -> {
-                    DeploymentStateEntity state = states.get(deployment.name());
-                    return new FederatedDeployment(deployment.name(),
-                            state == null ? DeploymentStateEntity.State.UNKNOWN.name() : state.getState().name(),
-                            state == null ? "" : state.getMessage());
-                })
+        List<FederatedDeployment> deployments = deploymentOverviewQuery.getDeployments().stream()
+            .map(deployment -> new FederatedDeployment(deployment.name(), deployment.state().name(),
+                deployment.message()))
                 .toList();
         return new FederatedInstance("local", localInstanceName, localVersion, true, deployments, "");
     }

@@ -1,11 +1,11 @@
-package org.davidbohl.dirigent.sercrets;
+package org.davidbohl.dirigent.secrets;
 
 import lombok.extern.slf4j.Slf4j;
 
 import org.davidbohl.dirigent.deployments.management.event.MultipleNamedDeploymentsStartRequestedEvent;
-import org.davidbohl.dirigent.sercrets.entity.SecretEntity;
-import org.davidbohl.dirigent.sercrets.model.SecretDto;
-import org.davidbohl.dirigent.sercrets.model.SecretValueStatus;
+import org.davidbohl.dirigent.secrets.entity.SecretEntity;
+import org.davidbohl.dirigent.secrets.model.SecretDto;
+import org.davidbohl.dirigent.secrets.model.SecretValueStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;

@@ -97,3 +97,17 @@ Use the standard JDK 27 JSSE TLS implementation for Dirigent-owned HTTPS. Config
 **Dependencies:** SEC-014, SEC-016, SEC-017, REQ-021
 
 **Verification expectation:** The actual runtime is JDK 27 and automated loopback integration handshakes record the negotiated TLS protocol and named group for hybrid and classical peers while verifying certificate trust and hostname behavior.
+
+### Backend capabilities expose explicit boundaries
+
+**ID: ADR-012**
+
+Organize backend code around deployment management, image updates, secrets, authentication, federation, and system operations. Integrations used by multiple deployment capabilities belong at their shared boundary. Deployment state is expressed independently of its persistence representation, and federation consumes an explicit deployment overview rather than persistence internals.
+
+**Rationale:** Capability-oriented boundaries make ownership and dependencies easier to understand without imposing a uniform layered structure on every feature.
+
+**Constraints:** Refactoring these boundaries must preserve API contracts, persisted state, and database upgrade and recovery ordering.
+
+**Dependencies:** ADR-001, ADR-005, ADR-009, COD-002, COD-004
+
+**Verification expectation:** Architecture review confirms dependency direction and focused tests cover deployment state, federation, registry integration, secrets, and startup migration behavior.

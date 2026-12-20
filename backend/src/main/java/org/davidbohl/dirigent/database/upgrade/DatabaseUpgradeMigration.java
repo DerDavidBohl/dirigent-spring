@@ -16,8 +16,8 @@ import java.util.List;
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
 
-import org.davidbohl.dirigent.sercrets.SecretCipher;
-import org.davidbohl.dirigent.sercrets.SecretStorageKeyFile;
+import org.davidbohl.dirigent.secrets.SecretCipher;
+import org.davidbohl.dirigent.secrets.SecretStorageKeyFile;
 
 /** Performs the one-time, stopped-server database migration from the 3.x storage format. */
 public final class DatabaseUpgradeMigration {

@@ -1,5 +1,7 @@
 package org.davidbohl.dirigent.deployments.management;
 
+import org.davidbohl.dirigent.deployments.state.DeploymentStatus;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -24,10 +26,10 @@ import org.davidbohl.dirigent.deployments.management.event.SourceDeploymentStart
 import org.davidbohl.dirigent.deployments.management.exception.DeploymentNameNotFoundException;
 import org.davidbohl.dirigent.deployments.management.exception.DeploymentsDirCouldNotBeCreatedException;
 import org.davidbohl.dirigent.deployments.state.DeploymentStatePersistingService;
-import org.davidbohl.dirigent.deployments.state.entity.DeploymentStateEntity;
-import org.davidbohl.dirigent.deployments.updates.registry.DockerRegistryAuthService;
-import org.davidbohl.dirigent.deployments.updates.registry.RegistryAuthenticationException;
-import org.davidbohl.dirigent.sercrets.SecretService;
+import org.davidbohl.dirigent.deployments.state.DeploymentState;
+import org.davidbohl.dirigent.deployments.registry.DockerRegistryAuthService;
+import org.davidbohl.dirigent.deployments.registry.RegistryAuthenticationException;
+import org.davidbohl.dirigent.secrets.SecretService;
 import org.davidbohl.dirigent.utility.git.GitService;
 import org.davidbohl.dirigent.utility.process.ComposeCommand;
 import org.davidbohl.dirigent.utility.process.ProcessResult;
@@ -94,11 +96,11 @@ public class DeploymentsService {
         makeDeploymentsDir();
         DeploynentConfiguration deploynentConfiguration = tryGetConfiguration();
 
-        List<DeploymentStateEntity> deploymentStates = deploymentStatePersistingService.getDeploymentStates();
-        List<DeploymentStateEntity> relevantDeploymentStates = deploymentStates.stream()
+        List<DeploymentState> deploymentStates = deploymentStatePersistingService.getDeploymentStates();
+        List<DeploymentState> relevantDeploymentStates = deploymentStates.stream()
                 .filter(ds -> event.getNames().stream().anyMatch(n -> n.equals(ds.getName()) &&
-                        (ds.getState() != DeploymentStateEntity.State.STOPPED
-                                && ds.getState() != DeploymentStateEntity.State.REMOVED)))
+                        (ds.getState() != DeploymentStatus.STOPPED
+                                && ds.getState() != DeploymentStatus.REMOVED)))
                 .toList();
 
         List<Deployment> deployments = deploynentConfiguration.deployments().stream().filter(
@@ -156,8 +158,8 @@ public class DeploymentsService {
 
         stopNotConfiguredDeployments(deploynentConfiguration.deployments());
         List<String> stoppedDeployments = deploymentStatePersistingService.getDeploymentStates().stream()
-                .filter(d -> d.getState() == DeploymentStateEntity.State.STOPPED)
-                .map(DeploymentStateEntity::getName)
+                .filter(d -> d.getState() == DeploymentStatus.STOPPED)
+                .map(state -> state.getName())
                 .filter(name -> deploynentConfiguration.deployments().stream().anyMatch(d -> d.name().equals(name)))
                 .filter(name -> new File(deploymentsDirName, name).isDirectory())
                 .toList();
@@ -209,7 +211,7 @@ public class DeploymentsService {
                     .formatted(deployment.name(), String.join(", ", missingSecrets));
             logger.warn(message);
             applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deployment.name(),
-                    DeploymentStateEntity.State.FAILED, message));
+                    DeploymentStatus.FAILED, message));
             return;
         }
 
@@ -221,17 +223,17 @@ public class DeploymentsService {
 
             String rev = deployment.ref() != null ? deployment.ref() : "HEAD";
             boolean updated = gitService.updateRepo(deployment.source(), deploymentDir.getAbsolutePath(), rev);
-            Optional<DeploymentStateEntity> optionalState = deploymentStatePersistingService.getDeploymentStates()
+            Optional<DeploymentState> optionalState = deploymentStatePersistingService.getDeploymentStates()
                     .stream()
                     .filter(state -> state.getName().equals(deployment.name()))
                     .findFirst();
 
             boolean deployWouldChangeState = optionalState.isEmpty()
-                    || optionalState.get().getState() != DeploymentStateEntity.State.RUNNING;
+                    || optionalState.get().getState() != DeploymentStatus.RUNNING;
 
             if (!updated && !forceRecreate && !deployWouldChangeState) {
                 applicationEventPublisher.publishEvent(
-                        new DeploymentStateEvent(this, deployment.name(), DeploymentStateEntity.State.RUNNING,
+                        new DeploymentStateEvent(this, deployment.name(), DeploymentStatus.RUNNING,
                                 "Deployment '%s' successfully started".formatted(deployment.name())));
                 logger.debug("No update, forced recreation or changed states in deployment. Skipping {}",
                         deployment.name());
@@ -240,10 +242,10 @@ public class DeploymentsService {
 
             if (updated) {
                 applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deployment.name(),
-                        DeploymentStateEntity.State.UPDATED, "Deployment '%s' updated".formatted(deployment.name())));
+                        DeploymentStatus.UPDATED, "Deployment '%s' updated".formatted(deployment.name())));
             }
             applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deployment.name(),
-                    DeploymentStateEntity.State.STARTING, "Starting Deployment '%s'".formatted(deployment.name())));
+                    DeploymentStatus.STARTING, "Starting Deployment '%s'".formatted(deployment.name())));
 
             List<String> commandArgs = ComposeCommand.split(composeCommand);
             commandArgs.add("up");
@@ -266,17 +268,17 @@ public class DeploymentsService {
                 logger.warn("Failed to up compose for {} with this output: {}", deployment.name(), composeUp.stderr());
 
                 applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deployment.name(),
-                        DeploymentStateEntity.State.FAILED, composeUp.stderr()));
+                        DeploymentStatus.FAILED, composeUp.stderr()));
                 return;
             }
         } catch (IOException | InterruptedException | RegistryAuthenticationException e) {
             applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deployment.name(),
-                    DeploymentStateEntity.State.FAILED, e.getMessage()));
+                    DeploymentStatus.FAILED, e.getMessage()));
             return;
         }
 
         applicationEventPublisher
-                .publishEvent(new DeploymentStateEvent(this, deployment.name(), DeploymentStateEntity.State.RUNNING,
+                .publishEvent(new DeploymentStateEvent(this, deployment.name(), DeploymentStatus.RUNNING,
                         "Deployment '%s' successfully started".formatted(deployment.name())));
     }
 
@@ -316,7 +318,7 @@ public class DeploymentsService {
                     stopDeployment(file.getName());
                     deleteDirectory(file);
                     applicationEventPublisher.publishEvent(
-                            new DeploymentStateEvent(this, file.getName(), DeploymentStateEntity.State.REMOVED,
+                            new DeploymentStateEvent(this, file.getName(), DeploymentStatus.REMOVED,
                                     "Deployment '%s' removed (Not configured)".formatted(file.getName())));
                 } catch (IOException | InterruptedException e) {
                     throw new RuntimeException(e);
@@ -329,16 +331,16 @@ public class DeploymentsService {
     private void stopDeployment(String deploymentName) throws InterruptedException, IOException {
         logger.info("Stopping deployment {}", deploymentName);
 
-        Optional<DeploymentStateEntity> optionalState = deploymentStatePersistingService.getDeploymentStates().stream()
+        Optional<DeploymentState> optionalState = deploymentStatePersistingService.getDeploymentStates().stream()
                 .filter(state -> state.getName().equals(deploymentName))
                 .findFirst();
 
         boolean stopWouldChangeState = optionalState.isEmpty()
-                || optionalState.get().getState() != DeploymentStateEntity.State.STOPPED;
+                || optionalState.get().getState() != DeploymentStatus.STOPPED;
 
         if (stopWouldChangeState) {
             applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deploymentName,
-                    DeploymentStateEntity.State.STOPPING, "Stopping deployment '%s'".formatted(deploymentName)));
+                    DeploymentStatus.STOPPING, "Stopping deployment '%s'".formatted(deploymentName)));
         }
 
         List<String> commandArgs = ComposeCommand.split(composeCommand);
@@ -346,7 +348,7 @@ public class DeploymentsService {
 
         processRunner.executeCommand(commandArgs, new File(deploymentsDirName, deploymentName));
         applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deploymentName,
-                DeploymentStateEntity.State.STOPPED, "Deployment '%s' stopped".formatted(deploymentName)));
+                DeploymentStatus.STOPPED, "Deployment '%s' stopped".formatted(deploymentName)));
     }
 
     private void deleteDirectory(File directoryToBeDeleted) {

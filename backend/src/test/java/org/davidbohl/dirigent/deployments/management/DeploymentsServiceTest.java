@@ -1,5 +1,7 @@
 package org.davidbohl.dirigent.deployments.management;
 
+import org.davidbohl.dirigent.deployments.state.DeploymentStatus;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -23,9 +25,9 @@ import org.davidbohl.dirigent.deployments.config.model.Deployment;
 import org.davidbohl.dirigent.deployments.config.model.DeploynentConfiguration;
 import org.davidbohl.dirigent.deployments.management.event.DeploymentStateEvent;
 import org.davidbohl.dirigent.deployments.state.DeploymentStatePersistingService;
-import org.davidbohl.dirigent.deployments.state.entity.DeploymentStateEntity;
-import org.davidbohl.dirigent.deployments.updates.registry.DockerRegistryAuthService;
-import org.davidbohl.dirigent.sercrets.SecretService;
+import org.davidbohl.dirigent.deployments.state.DeploymentState;
+import org.davidbohl.dirigent.deployments.registry.DockerRegistryAuthService;
+import org.davidbohl.dirigent.secrets.SecretService;
 import org.davidbohl.dirigent.utility.git.GitService;
 import org.davidbohl.dirigent.utility.process.ProcessResult;
 import org.davidbohl.dirigent.utility.process.ProcessRunner;
@@ -78,7 +80,7 @@ class DeploymentsServiceTest {
         verify(processRunner).executeCommand(List.of("docker", "compose", "down"), checkout.toFile());
         assertEquals(List.of(true), checkoutExistedOnDown);
         assertTrue(Files.notExists(checkout));
-        assertTrue(publishedStates("old").contains(DeploymentStateEntity.State.REMOVED));
+        assertTrue(publishedStates("old").contains(DeploymentStatus.REMOVED));
     }
 
     @Test
@@ -89,7 +91,7 @@ class DeploymentsServiceTest {
         service.onRecreateAllDeploymentStatesEvent();
 
         assertTrue(Files.notExists(checkout));
-        assertTrue(publishedStates("old").contains(DeploymentStateEntity.State.REMOVED));
+        assertTrue(publishedStates("old").contains(DeploymentStatus.REMOVED));
     }
 
     @Test
@@ -100,7 +102,7 @@ class DeploymentsServiceTest {
         assertThrows(RuntimeException.class, () -> service.onRecreateAllDeploymentStatesEvent());
 
         assertTrue(Files.exists(checkout));
-        assertTrue(!publishedStates("old").contains(DeploymentStateEntity.State.REMOVED));
+        assertTrue(!publishedStates("old").contains(DeploymentStatus.REMOVED));
     }
 
     @Test
@@ -112,7 +114,7 @@ class DeploymentsServiceTest {
                         false));
 
         assertTrue(Files.notExists(checkout));
-        assertTrue(publishedStates("old").contains(DeploymentStateEntity.State.REMOVED));
+        assertTrue(publishedStates("old").contains(DeploymentStatus.REMOVED));
     }
 
     @Test
@@ -127,13 +129,13 @@ class DeploymentsServiceTest {
         service.onRecreateAllDeploymentStatesEvent();
 
         assertTrue(Files.exists(checkout));
-        assertTrue(!publishedStates("kept").contains(DeploymentStateEntity.State.REMOVED));
+        assertTrue(!publishedStates("kept").contains(DeploymentStatus.REMOVED));
     }
 
     @Test
     void recreateAllIgnoresStoppedStateOfUnconfiguredDeploymentWithoutDirectory() throws Exception {
         when(states.getDeploymentStates()).thenReturn(List.of(
-                new DeploymentStateEntity("gone", DeploymentStateEntity.State.STOPPED, "")));
+                new DeploymentState("gone", DeploymentStatus.STOPPED, "")));
 
         service.onRecreateAllDeploymentStatesEvent();
 
@@ -146,7 +148,7 @@ class DeploymentsServiceTest {
         return checkout;
     }
 
-    private List<DeploymentStateEntity.State> publishedStates(String name) {
+    private List<DeploymentStatus> publishedStates(String name) {
         ArgumentCaptor<ApplicationEvent> captor = ArgumentCaptor.forClass(ApplicationEvent.class);
         verify(publisher, atLeastOnce()).publishEvent(captor.capture());
         return captor.getAllValues().stream()

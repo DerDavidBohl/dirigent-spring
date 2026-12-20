@@ -9,7 +9,7 @@ import org.davidbohl.dirigent.deployments.notification.NotificationService;
 import org.davidbohl.dirigent.deployments.updates.persistence.DeploymentUpdateRepository;
 import org.davidbohl.dirigent.deployments.updates.persistence.entity.DeploymentUpdateEntity;
 import org.davidbohl.dirigent.deployments.updates.event.DeploymentUpdatePullRequestedEvent;
-import org.davidbohl.dirigent.deployments.updates.registry.DockerRegistryAuthService;
+import org.davidbohl.dirigent.deployments.registry.DockerRegistryAuthService;
 import org.springframework.context.event.EventListener;
 import org.davidbohl.dirigent.utility.process.ProcessResult;
 import org.davidbohl.dirigent.utility.process.ComposeCommand;
