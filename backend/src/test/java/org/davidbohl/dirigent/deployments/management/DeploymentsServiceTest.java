@@ -24,7 +24,7 @@ import org.davidbohl.dirigent.deployments.config.model.DeploynentConfiguration;
 import org.davidbohl.dirigent.deployments.management.event.DeploymentStateEvent;
 import org.davidbohl.dirigent.deployments.state.DeploymentStatePersistingService;
 import org.davidbohl.dirigent.deployments.state.entity.DeploymentStateEntity;
-import org.davidbohl.dirigent.deployments.updates.DockerRegistryAuthService;
+import org.davidbohl.dirigent.deployments.updates.registry.DockerRegistryAuthService;
 import org.davidbohl.dirigent.sercrets.SecretService;
 import org.davidbohl.dirigent.utility.git.GitService;
 import org.davidbohl.dirigent.utility.process.ProcessResult;

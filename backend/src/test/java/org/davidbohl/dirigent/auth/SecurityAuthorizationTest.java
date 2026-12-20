@@ -21,9 +21,9 @@ import org.davidbohl.dirigent.auth.dto.MachineTokenCreatedResponse;
 import org.davidbohl.dirigent.auth.dto.MachineTokenSummary;
 
 import org.davidbohl.dirigent.deployments.management.GiteaDeploymentsController;
-import org.davidbohl.dirigent.deployments.updates.DeploymentUpdateController;
-import org.davidbohl.dirigent.deployments.updates.DeploymentUpdateService;
-import org.davidbohl.dirigent.deployments.updates.dto.DeploymentUpdateCheckStatus;
+import org.davidbohl.dirigent.deployments.updates.api.DeploymentUpdateController;
+import org.davidbohl.dirigent.deployments.updates.application.DeploymentUpdateService;
+import org.davidbohl.dirigent.deployments.updates.api.dto.DeploymentUpdateCheckStatus;
 import org.davidbohl.dirigent.federation.FederationController;
 import org.davidbohl.dirigent.federation.FederationService;
 import org.davidbohl.dirigent.federation.FederatedInstance;

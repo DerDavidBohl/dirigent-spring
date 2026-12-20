@@ -6,7 +6,7 @@ import org.davidbohl.dirigent.auth.dto.MachineTokenCreateRequest;
 import org.davidbohl.dirigent.auth.dto.MachineTokenCreatedResponse;
 import org.davidbohl.dirigent.config.TlsBootstrapEnvironmentPostProcessor;
 import org.davidbohl.dirigent.federation.FederationProperties;
-import org.davidbohl.dirigent.deployments.updates.RegistryAuthProperties;
+import org.davidbohl.dirigent.deployments.updates.registry.RegistryAuthProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.WebApplicationType;
