@@ -25,4 +25,5 @@ Notable changes to Dirigent are recorded here. See the [2.x to 3.0 upgrade guide
 
 ### Fixed
 
+- Secret environment variable names are now validated. Reserved process, Docker, and Compose variables (such as `PATH`, `LD_PRELOAD`, `DOCKER_HOST`, `COMPOSE_FILE`) and names already set in the Dirigent process are rejected, so a `secrets:write` caller can no longer alter the docker compose process environment. Existing secrets with such names must be renamed; deployments using them fail to start until then.
 - Various bug fixes and performance improvements.

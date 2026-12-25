@@ -271,7 +271,7 @@ public class DeploymentsService {
                         DeploymentStatus.FAILED, composeUp.stderr()));
                 return;
             }
-        } catch (IOException | InterruptedException | RegistryAuthenticationException e) {
+        } catch (IOException | InterruptedException | RegistryAuthenticationException | IllegalStateException e) {
             applicationEventPublisher.publishEvent(new DeploymentStateEvent(this, deployment.name(),
                     DeploymentStatus.FAILED, e.getMessage()));
             return;

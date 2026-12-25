@@ -257,6 +257,7 @@ Dirigent stores secret values with versioned authenticated encryption. The 4.0 s
 - `MISSING` is different from an intentionally stored empty string.
 - Missing legacy values block all start paths for associated deployments.
 - Restoring a value, deleting the secret, or removing its association removes the block.
+- A secret's environment variable name must match `[A-Za-z_][A-Za-z0-9_]*` and must not be a reserved process, Docker, or Compose control variable (for example `PATH`, `LD_*`, `DOCKER_*`, `COMPOSE_*`, proxy variables) or a variable already set in the Dirigent process. The API rejects such names with HTTP 400, and deployments still associated with an existing secret that uses one fail to start until it is renamed.
 - Key rotation is an offline server-side operation and must be performed while Dirigent is stopped.
 
 Never expose the Docker socket or secret storage directory to untrusted workloads.
@@ -486,7 +487,7 @@ Lifecycle commands accept `forceRecreate=true` where supported. Observe final pr
 | `PUT` | `/api/v1/secrets/{key}` | `secrets:write` or administrator |
 | `DELETE` | `/api/v1/secrets/{key}` | `secrets:write` or administrator |
 
-List responses use `valueStatus` (`STORED` or `MISSING`) and set `value` to null. Secret update and deletion requests may include `restartDeployments=true`.
+List responses use `valueStatus` (`STORED` or `MISSING`) and set `value` to null. Secret update and deletion requests may include `restartDeployments=true`. Updates with an invalid or reserved `environmentVariable` return HTTP 400.
 
 ### Image updates
 

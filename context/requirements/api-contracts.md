@@ -28,11 +28,11 @@ These records define the current versioned JSON API resource surface used by the
 
 **ID: REQ-010**
 
-`GET /api/v1/secrets` returns a JSON array with `key`, `environmentVariable`, `value`, `valueStatus`, and `deployments`; list responses always set `value` to null. `valueStatus` is `STORED` or `MISSING` and never reveals a secret value. `PUT /api/v1/secrets/{key}` accepts the secret fields and an optional `restartDeployments` boolean query parameter, default false. A null value retains an existing value; an intentionally empty string is stored. The path key identifies the secret. `DELETE /api/v1/secrets/{key}` accepts the same optional query parameter. PUT and DELETE return empty success responses. Deleting a nonexistent key is idempotent. Missing-value deployment safeguards are specified in REQ-025.
+`GET /api/v1/secrets` returns a JSON array with `key`, `environmentVariable`, `value`, `valueStatus`, and `deployments`; list responses always set `value` to null. `valueStatus` is `STORED` or `MISSING` and never reveals a secret value. `PUT /api/v1/secrets/{key}` accepts the secret fields and an optional `restartDeployments` boolean query parameter, default false. A null value retains an existing value; an intentionally empty string is stored. The path key identifies the secret. A `PUT` whose `environmentVariable` violates SEC-018 is rejected with HTTP 400, stores nothing, and triggers no restart. `DELETE /api/v1/secrets/{key}` accepts the same optional query parameter. PUT and DELETE return empty success responses. Deleting a nonexistent key is idempotent. Missing-value deployment safeguards are specified in REQ-025.
 
-**Dependencies:** REQ-003, SEC-001, SEC-005, UX-003
+**Dependencies:** REQ-003, SEC-001, SEC-005, SEC-018, UX-003
 
-**Verification expectation:** Contract tests verify redacted list values, request field shape, defaults, idempotent deletion, and that no response reveals stored secret values.
+**Verification expectation:** Contract tests verify redacted list values, request field shape, defaults, idempotent deletion, HTTP 400 for invalid environment variable names, and that no response reveals stored secret values.
 
 ### Image-update resource and commands
 

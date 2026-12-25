@@ -15,14 +15,27 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 
 @Service
 @Slf4j
 public class SecretService {
+
+    private static final Pattern ENV_VAR_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+    private static final Set<String> RESERVED_ENV_VARS = Set.of(
+            "PATH", "HOME", "SHELL", "TMPDIR", "IFS", "ENV", "BASH_ENV", "SSH_AUTH_SOCK",
+            "DIRIGENT_DEPLOYMENT_DIR",
+            "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY",
+            "SSL_CERT_FILE", "SSL_CERT_DIR",
+            "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS");
+    private static final List<String> RESERVED_ENV_PREFIXES = List.of(
+            "LD_", "DYLD_", "COMPOSE_", "DOCKER_", "BUILDKIT_", "XDG_");
 
     private final SecretCipher cipher;
     private final SecretRepository secretRepository;
@@ -36,6 +49,7 @@ public class SecretService {
     }
 
     public void saveSecret(String key, String environmentVariable, String value, List<String> deployments, boolean restartDeployments) {
+        validateEnvironmentVariable(environmentVariable);
         try {
 
             SecretEntity secret = secretRepository.findById(key).orElseGet(() -> {
@@ -81,6 +95,13 @@ public class SecretService {
             if (isMissing(secret)) {
                 throw new IllegalStateException("Deployment '" + deployment
                         + "' cannot start because secret '" + secret.getKey() + "' is missing");
+            }
+            try {
+                validateEnvironmentVariable(secret.getEnvironmentVariable());
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalStateException("Deployment '" + deployment
+                        + "' cannot start because secret '" + secret.getKey()
+                        + "' uses an invalid or reserved environment variable name");
             }
             try {
                 result.put(secret.getEnvironmentVariable(), cipher.decrypt(secret.getKey(), secret.getEncryptedValue()));
@@ -134,6 +155,22 @@ public class SecretService {
             return true;
         }
         return secret.getEncryptedValue() == null;
+    }
+
+    static void validateEnvironmentVariable(String name) {
+        validateEnvironmentVariable(name, System.getenv());
+    }
+
+    static void validateEnvironmentVariable(String name, Map<String, String> hostEnvironment) {
+        if (name == null || !ENV_VAR_NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("Invalid environment variable name");
+        }
+        String upper = name.toUpperCase(Locale.ROOT);
+        if (RESERVED_ENV_VARS.contains(upper)
+                || RESERVED_ENV_PREFIXES.stream().anyMatch(upper::startsWith)
+                || hostEnvironment.containsKey(name)) {
+            throw new IllegalArgumentException("Environment variable '" + name + "' is reserved");
+        }
     }
 }
 

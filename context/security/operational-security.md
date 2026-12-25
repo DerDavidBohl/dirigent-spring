@@ -241,3 +241,17 @@ For Dirigent-owned TLS 1.3 client connections, use the standard JDK 27 JSSE hybr
 **Dependencies:** REQ-021, SEC-014, SEC-016, ADR-011, QUA-013
 
 **Verification expectation:** A real handshake test observes `X25519MLKEM768` with compatible peers and a verified classical group with a peer that supports only classical TLS; it also asserts conventional certificate validation and no retry after handshake failure.
+
+### Secret environment variable names cannot alter the deployment process
+
+**ID: SEC-018**
+
+The environment variable name of a secret must be a valid POSIX-style name (`[A-Za-z_][A-Za-z0-9_]*`) and must not be a reserved process, Docker or Docker Compose control variable, nor a variable already present in the Dirigent process environment. Reserved names include `PATH`, `HOME`, `DIRIGENT_DEPLOYMENT_DIR`, proxy and TLS-trust variables, and any name with the prefixes `LD_`, `DYLD_`, `COMPOSE_`, `DOCKER_`, `BUILDKIT_`, or `XDG_`. Comparison is case-insensitive for reserved names. The rule applies when a secret is saved and again when a deployment's environment is built, so previously stored invalid entries cannot reach the deployment process.
+
+**Rationale:** The `secrets:write` permission must manage deployment data only; it must not let a caller redirect the Docker daemon or change how the host docker compose process executes, which would require `deployments:write` or administrator authority and could expose other secrets.
+
+**Constraints:** A rejected save changes nothing and starts nothing. A deployment associated with a secret that violates this rule is not started; its state is `FAILED` and the message identifies the secret key but not its value. Operators must rename such secrets. Existing deployments are not stopped.
+
+**Dependencies:** REQ-003, REQ-010, SEC-005, SEC-006, SEC-008
+
+**Verification expectation:** Tests verify rejection of malformed, reserved, prefixed, case-variant and host-present names and acceptance of ordinary application names, HTTP 400 for rejected saves without persistence or restart, and a failed deployment state without a compose invocation for a stored invalid name.
