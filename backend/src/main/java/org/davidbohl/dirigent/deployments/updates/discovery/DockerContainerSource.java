@@ -60,14 +60,27 @@ public class DockerContainerSource {
         }
         String image = container.getImage();
         if (image == null || image.matches("sha256:[0-9a-fA-F]{64}")) {
-            InspectImageResponse inspect = dockerClient.inspectImageCmd(container.getImageId()).exec();
-            image = firstReference(inspect.getRepoTags(), inspect.getRepoDigests());
+            image = configuredImage(dockerClient, container.getId());
+            if (image == null) {
+                InspectImageResponse inspect = dockerClient.inspectImageCmd(container.getImageId()).exec();
+                image = firstReference(inspect.getRepoTags(), inspect.getRepoDigests());
+            }
         }
         if (image == null || image.isBlank()) {
             return Optional.empty();
         }
         return Optional.of(new DockerImageContainer(
                 labels.get("com.docker.compose.service"), image, container.getImageId()));
+    }
+
+    // Once the tag has moved to a newer pulled image, Docker reports the old image ID instead of the
+    // tag. The container's configured image still carries the tag, so the pending update stays visible.
+    private static String configuredImage(DockerClient dockerClient, String containerId) {
+        var config = dockerClient.inspectContainerCmd(containerId).exec().getConfig();
+        String configured = config == null ? null : config.getImage();
+        return configured == null || configured.isBlank() || configured.matches("sha256:[0-9a-fA-F]{64}")
+                ? null
+                : configured;
     }
 
     private static String firstReference(List<String> tags, List<String> digests) {
